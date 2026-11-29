@@ -73,36 +73,37 @@ config WEATHER_HOST
       The Open-Meteo host the forecast is asked from.
 
 config LLM
-    bool "LLM inference (via local proxy)"
+    bool "LLM inference (OpenRouter over HTTPS)"
     depends on LWIP
+    select TLS
     default n
     help
-      Async LLM client that sends prompts to a local HTTP proxy, which
-      forwards them as HTTPS POST to OpenRouter. The proxy host is set
-      via CONFIG_LLM_PROXY_HOST; the API key is baked via .env.
+      Async LLM client that POSTs chat completion requests directly to
+      OpenRouter (or a compatible endpoint) over HTTPS. No proxy needed.
+      The API URL, model and key are compile-time constants. About 1.5K
+      of request buffer in .bss for the JSON body.
 
-config LLM_PROXY_HOST
-    string "LLM proxy host (IP or hostname)"
+config LLM_API_URL
+    string "Chat completions API URL"
     depends on LLM
-    default ""
+    default "https://openrouter.ai/api/v1/chat/completions"
     help
-      Host running the LLM proxy (e.g. "192.168.1.100"). The proxy
-      listens on port 8484 and bridges plain HTTP GET from the FM-1
-      to HTTPS POST on OpenRouter.
+      Full URL of the chat completions endpoint. HTTPS URLs use TLS
+      automatically. Override for testing with a local mock server.
 
 config LLM_MODEL
     string "OpenRouter model slug"
     depends on LLM
     default "deepseek/deepseek-v4.1-flash-1017"
     help
-      Model identifier passed to the proxy for OpenRouter inference.
+      Model identifier sent in the chat completion request.
 
 config OPENROUTER_API_KEY
     string "OpenRouter API key"
     depends on LLM
     default ""
     help
-      API key for OpenRouter LLM inference, sent to the local proxy.
+      API key for OpenRouter, sent as Authorization: Bearer <key>.
       Baked into the firmware at compile time. OPENROUTER_API_KEY=...
       in the environment (or .env) overrides this at build time.
 

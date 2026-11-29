@@ -1550,9 +1550,6 @@ static void fm1_main(void)
 
     weather_init();         /* link-agnostic clients: reset at boot, not with the (lazy) WiFi init */
     llm_init();
-#ifdef CONFIG_LLM_PROXY_HOST
-    llm_set_proxy(CONFIG_LLM_PROXY_HOST);
-#endif
 #ifdef CONFIG_WIFI
     net_init();             /* lwIP up on the main stack, before the scheduler (the ordering proven on hardware) */
 #ifdef CONFIG_WIFI_IN_SHARED_POOL

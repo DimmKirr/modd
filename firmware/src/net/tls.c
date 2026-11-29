@@ -207,6 +207,14 @@ static int tls_start(struct tcp_pcb *pcb,
     uint8_t entropy[32];
     uint32_t seed, i;
 
+    /* full zero: stale iobuf records from a prior connection confuse the
+       engine's record parser on the second handshake */
+    {
+        uint8_t *p = (uint8_t *)&tls;
+        uint32_t n = sizeof(tls);
+        while (n--) *p++ = 0;
+    }
+
     br_ssl_client_zero(&tls.sc);
     br_ssl_engine_set_suites(&tls.sc.eng, tls_suites,
         sizeof(tls_suites) / sizeof(tls_suites[0]));
@@ -346,7 +354,11 @@ static void tls_feed(const uint8_t *data, uint32_t len)
 
     while (len > 0) {
         buf = br_ssl_engine_recvrec_buf(&tls.sc.eng, &avail);
-        if (!buf || avail == 0) break;
+        if (!buf || avail == 0) {
+            tls_drive();
+            buf = br_ssl_engine_recvrec_buf(&tls.sc.eng, &avail);
+            if (!buf || avail == 0) break;
+        }
         if (len < avail) avail = len;
         {
             uint32_t i;

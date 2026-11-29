@@ -30,6 +30,9 @@ typedef void (*http_done_cb)(int status, const uint8_t *body,
 #define HTTP_DL_TIMEOUT_MS 120000
 #define HTTP_DL_RING_SIZE  4096
 
+#define HTTP_METHOD_GET  0
+#define HTTP_METHOD_POST 1
+
 static struct {
     uint8_t        state;
     struct tcp_pcb *pcb;
@@ -57,7 +60,11 @@ static struct {
     uint8_t        dl_done;      /* server closed or content-length reached */
     uint8_t        dl_disarm_ecm; /* set before SCSI write, checked by ecm_rx_poll */
     uint8_t        use_tls;      /* set when port is 443 or caller requests TLS */
-} http_state __attribute__((section(".pool_net")));   /* ~6.3 KB: with the network memory (cc.h) */
+    uint8_t        method;       /* HTTP_METHOD_GET or HTTP_METHOD_POST */
+    const uint8_t *req_body;     /* POST body (caller's buffer, not copied) */
+    uint32_t       req_body_len;
+    const char    *auth;         /* Authorization header value or NULL */
+} http_state __attribute__((section(".pool_net")));
 
 /* ---- forward declarations --------------------------------------------- */
 
@@ -234,7 +241,11 @@ static void http_finish(int status)
         http_state.pcb = 0;
     }
     http_state.use_tls = 0;
-    http_state.port = 0;   /* each caller sets its own port; a stale 443 must not leak to the next request */
+    http_state.port = 0;
+    http_state.method = HTTP_METHOD_GET;
+    http_state.req_body = 0;
+    http_state.req_body_len = 0;
+    http_state.auth = 0;
     http_state.state = HTTP_IDLE;
 }
 
@@ -348,18 +359,44 @@ static void http_dns_cb(const char *name, const ip_addr_t *addr, void *arg)
 
 static void http_send_request(struct tcp_pcb *tpcb)
 {
-    char req[320];
+    char req[512];
     uint32_t rlen = 0;
     const char *s;
 
-    s = "GET ";
+    s = (http_state.method == HTTP_METHOD_POST) ? "POST " : "GET ";
     while (*s) req[rlen++] = *s++;
     s = http_state.path;
-    while (*s && rlen < sizeof(req) - 64) req[rlen++] = *s++;
+    while (*s && rlen < sizeof(req) - 200) req[rlen++] = *s++;
     s = " HTTP/1.1\r\nHost: ";
     while (*s) req[rlen++] = *s++;
     s = http_state.host;
-    while (*s && rlen < sizeof(req) - 32) req[rlen++] = *s++;
+    while (*s && rlen < sizeof(req) - 160) req[rlen++] = *s++;
+
+    if (http_state.method == HTTP_METHOD_POST) {
+        s = "\r\nContent-Type: application/json";
+        while (*s && rlen < sizeof(req) - 140) req[rlen++] = *s++;
+
+        if (http_state.auth) {
+            s = "\r\nAuthorization: ";
+            while (*s) req[rlen++] = *s++;
+            s = http_state.auth;
+            while (*s && rlen < sizeof(req) - 40) req[rlen++] = *s++;
+        }
+
+        /* Content-Length */
+        s = "\r\nContent-Length: ";
+        while (*s) req[rlen++] = *s++;
+        {
+            char cl[12];
+            uint32_t v = http_state.req_body_len;
+            uint32_t ci = 0, ri;
+            if (v == 0) { cl[ci++] = '0'; }
+            else { while (v) { cl[ci++] = (char)('0' + v % 10u); v /= 10u; } }
+            for (ri = ci; ri > 0; ri--)
+                req[rlen++] = cl[ri - 1];
+        }
+    }
+
     s = "\r\nConnection: close\r\n\r\n";
     while (*s) req[rlen++] = *s++;
 
@@ -373,10 +410,14 @@ static void http_send_request(struct tcp_pcb *tpcb)
 #ifdef CONFIG_TLS
     if (http_state.use_tls) {
         tls_write((const uint8_t *)req, rlen);
+        if (http_state.method == HTTP_METHOD_POST && http_state.req_body && http_state.req_body_len)
+            tls_write(http_state.req_body, http_state.req_body_len);
         return;
     }
 #endif
     tcp_write(tpcb, req, (uint16_t)rlen, TCP_WRITE_FLAG_COPY);
+    if (http_state.method == HTTP_METHOD_POST && http_state.req_body && http_state.req_body_len)
+        tcp_write(tpcb, http_state.req_body, (uint16_t)http_state.req_body_len, TCP_WRITE_FLAG_COPY);
     tcp_output(tpcb);
 }
 
@@ -539,6 +580,7 @@ static void http_err_cb(void *arg, err_t err)
 
 static void http_set_port(uint16_t p) { http_state.port = p; }
 static void http_set_tls(uint8_t on) { http_state.use_tls = on; }
+static void http_set_auth(const char *auth) { http_state.auth = auth; }
 
 static int http_get(const char *host, const char *path,
                     http_done_cb cb, void *ctx)
@@ -549,7 +591,7 @@ static int http_get(const char *host, const char *path,
     if (http_state.state != HTTP_IDLE)
         return -1;
 
-    modd_log("http: GET");
+    modd_log(http_state.method == HTTP_METHOD_POST ? "http: POST" : "http: GET");
     /* copy host */
     for (i = 0; i < sizeof(http_state.host) - 1 && host[i]; i++)
         http_state.host[i] = host[i];
@@ -599,6 +641,16 @@ static int http_download_to_file(const char *host, const char *path,
     return 0;
 }
 
+static int http_post(const char *host, const char *path,
+                     const uint8_t *body, uint32_t body_len,
+                     http_done_cb cb, void *ctx)
+{
+    http_state.method = HTTP_METHOD_POST;
+    http_state.req_body = body;
+    http_state.req_body_len = body_len;
+    return http_get(host, path, cb, ctx);
+}
+
 static int http_busy(void)
 {
     return http_state.state != HTTP_IDLE;
@@ -634,9 +686,14 @@ typedef void (*http_done_cb)(int status, const uint8_t *body,
                              uint32_t body_len, void *ctx);
 static void http_set_port(uint16_t p) { (void)p; }
 static void http_set_tls(uint8_t on) { (void)on; }
+static void http_set_auth(const char *a) { (void)a; }
 static int  http_get(const char *host, const char *path,
                      http_done_cb cb, void *ctx)
 { (void)host; (void)path; (void)cb; (void)ctx; return -1; }
+static int  http_post(const char *host, const char *path,
+                      const uint8_t *body, uint32_t body_len,
+                      http_done_cb cb, void *ctx)
+{ (void)host; (void)path; (void)body; (void)body_len; (void)cb; (void)ctx; return -1; }
 static int  http_download_to_file(const char *host, const char *path,
                                   FIL *fp, http_done_cb cb, void *ctx)
 { (void)host; (void)path; (void)fp; (void)cb; (void)ctx; return -1; }

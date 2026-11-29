@@ -1,15 +1,26 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Dmitry Kireev (@DimmKirr)
 
-/* Async LLM inference client: sends a prompt to a local HTTP proxy
- * that forwards to OpenRouter. Non-blocking, callback-driven,
- * follows the same pattern as wifi_weather.c. */
+/* Async LLM client: POST to OpenRouter (or compatible API) over HTTPS.
+ * Builds the chat completion JSON, sends it directly, parses the response.
+ * Single concurrent request, callback-driven, no malloc. */
 
 #ifdef CONFIG_LLM
 
+#ifndef CONFIG_LLM_API_URL
+#define CONFIG_LLM_API_URL "https://openrouter.ai/api/v1/chat/completions"
+#endif
+#ifndef CONFIG_LLM_MODEL
+#define CONFIG_LLM_MODEL "deepseek/deepseek-v4.1-flash-1017"
+#endif
+#ifndef CONFIG_OPENROUTER_API_KEY
+#define CONFIG_OPENROUTER_API_KEY ""
+#endif
+
 /* ---- LLM response data ------------------------------------------------- */
 
-#define LLM_TEXT_MAX  1024
+#define LLM_TEXT_MAX     1024
+#define LLM_REQ_MAX      1536
 
 struct llm_data {
     char     text[LLM_TEXT_MAX];
@@ -17,6 +28,10 @@ struct llm_data {
     uint32_t updated_ms;
     uint8_t  valid;
     uint8_t  error;
+    uint8_t  state;
+    uint8_t  _pad;
+    uint32_t start_ms;
+    uint8_t  has_need;
 };
 
 /* ---- state machine ------------------------------------------------------ */
@@ -26,40 +41,126 @@ struct llm_data {
 #define LLM_WAIT     2
 #define LLM_DONE     3
 
-#define LLM_TIMEOUT_MS       60000u
-#define LLM_PROXY_PORT       8484
+#define LLM_TIMEOUT_MS  60000u
 
 static struct llm_data llm_dat;
-static uint8_t  llm_state;
-static uint32_t llm_start_ms;
-static uint8_t llm_has_need;      /* a net_need() is held while a request is in flight */
+#define llm_state     llm_dat.state
+#define llm_start_ms  llm_dat.start_ms
+#define llm_has_need  llm_dat.has_need
 
-static char llm_proxy_host[48];
-static char llm_prompt_buf[192];
+/* parsed from CONFIG_LLM_API_URL */
+static char     llm_api_host[64];
+static char     llm_api_path[96];
+static uint16_t llm_api_port;
+static uint8_t  llm_api_tls;
 
-/* ---- URL-encode a string into dst, returns length written --------------- */
+/* request body buffer (kept alive until callback) */
+static uint8_t  llm_req_buf[LLM_REQ_MAX];
+static uint32_t llm_req_len;
 
-static uint32_t llm_urlencode(char *dst, uint32_t dst_max,
-                              const char *src)
+/* auth header: "Bearer <key>" */
+static char     llm_auth[128];
+
+/* ---- JSON escape (no stdlib) -------------------------------------------- */
+
+static uint32_t llm_json_escape(char *dst, uint32_t dst_max, const char *src)
 {
-    static const char hex[] = "0123456789ABCDEF";
     uint32_t di = 0;
-    while (*src && di + 3 < dst_max) {
+    while (*src && di + 6 < dst_max) {
         uint8_t c = (uint8_t)*src;
-        if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
-            (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '.' || c == '~') {
-            dst[di++] = (char)c;
-        } else if (c == ' ') {
-            dst[di++] = '+';
-        } else {
-            dst[di++] = '%';
-            dst[di++] = hex[c >> 4];
-            dst[di++] = hex[c & 0x0F];
-        }
+        if (c == '"')       { dst[di++] = '\\'; dst[di++] = '"'; }
+        else if (c == '\\') { dst[di++] = '\\'; dst[di++] = '\\'; }
+        else if (c == '\n') { dst[di++] = '\\'; dst[di++] = 'n'; }
+        else if (c == '\r') { dst[di++] = '\\'; dst[di++] = 'r'; }
+        else if (c == '\t') { dst[di++] = '\\'; dst[di++] = 't'; }
+        else if (c < 0x20)  { /* skip control chars */ }
+        else                { dst[di++] = (char)c; }
         src++;
     }
     dst[di] = 0;
     return di;
+}
+
+/* ---- build OpenRouter chat completion JSON ------------------------------ */
+
+static uint32_t llm_append(uint8_t *buf, uint32_t pos, uint32_t max, const char *s)
+{
+    while (*s && pos + 1 < max)
+        buf[pos++] = (uint8_t)*s++;
+    return pos;
+}
+
+static uint32_t llm_append_int(uint8_t *buf, uint32_t pos, uint32_t max, uint32_t v)
+{
+    char tmp[12];
+    uint32_t n = 0, i;
+    if (v == 0) { if (pos + 1 < max) buf[pos++] = '0'; return pos; }
+    while (v) { tmp[n++] = (char)('0' + v % 10u); v /= 10u; }
+    for (i = n; i > 0 && pos + 1 < max; i--)
+        buf[pos++] = (uint8_t)tmp[i - 1u];
+    return pos;
+}
+
+static int llm_build_request(const char *prompt, uint32_t max_tokens)
+{
+    static char esc[768];
+    uint32_t p = 0;
+
+    llm_json_escape(esc, sizeof(esc), prompt);
+
+    p = llm_append(llm_req_buf, p, LLM_REQ_MAX,
+        "{\"model\":\"" CONFIG_LLM_MODEL "\","
+        "\"max_tokens\":");
+    p = llm_append_int(llm_req_buf, p, LLM_REQ_MAX, max_tokens);
+    p = llm_append(llm_req_buf, p, LLM_REQ_MAX,
+        ",\"messages\":[{\"role\":\"user\",\"content\":\"");
+    p = llm_append(llm_req_buf, p, LLM_REQ_MAX, esc);
+    p = llm_append(llm_req_buf, p, LLM_REQ_MAX, "\"}]}");
+
+    if (p + 1 >= LLM_REQ_MAX) return -1;
+    llm_req_buf[p] = 0;
+    llm_req_len = p;
+    return 0;
+}
+
+/* ---- parse API URL ------------------------------------------------------ */
+
+static void llm_parse_api_url(void)
+{
+    const char *url = CONFIG_LLM_API_URL;
+    const char *p = url;
+    uint32_t i;
+    uint8_t is_https = 0;
+
+    if (p[0] == 'h' && p[1] == 't' && p[2] == 't' && p[3] == 'p') {
+        p += 4;
+        if (*p == 's') { is_https = 1; p++; }
+        if (p[0] == ':' && p[1] == '/' && p[2] == '/') p += 3;
+    }
+
+    i = 0;
+    while (*p && *p != ':' && *p != '/' && i + 1 < sizeof(llm_api_host))
+        llm_api_host[i++] = *p++;
+    llm_api_host[i] = 0;
+
+    llm_api_port = is_https ? 443 : 80;
+    llm_api_tls  = is_https;
+    if (*p == ':') {
+        uint16_t port = 0;
+        p++;
+        while (*p >= '0' && *p <= '9')
+            port = port * 10 + (uint16_t)(*p++ - '0');
+        if (port > 0) llm_api_port = port;
+    }
+
+    i = 0;
+    if (*p == '/') {
+        while (*p && i + 1 < sizeof(llm_api_path))
+            llm_api_path[i++] = *p++;
+    } else {
+        llm_api_path[i++] = '/';
+    }
+    llm_api_path[i] = 0;
 }
 
 /* ---- response callback -------------------------------------------------- */
@@ -70,16 +171,16 @@ static void llm_response_cb(int status, const uint8_t *body,
     (void)ctx;
 
     if (status != 200 || !body || body_len == 0) {
-        modd_log_int("wifi: llm failed status=", (int32_t)status);
+        modd_log_int("llm: failed status=", (int32_t)status);
         llm_dat.error = 1;
         llm_state = LLM_IDLE;
         return;
     }
 
-    /* proxy returns {"text":"..."} -- extract the text value */
+    /* extract choices[0].message.content from OpenRouter response */
     {
         char tmp[LLM_TEXT_MAX];
-        uint32_t n = mini_json_extract(body, body_len, "text", tmp, sizeof(tmp));
+        uint32_t n = mini_json_extract(body, body_len, "content", tmp, sizeof(tmp));
         if (n > 0) {
             uint32_t i;
             uint32_t lim = n < LLM_TEXT_MAX - 1 ? n : LLM_TEXT_MAX - 1;
@@ -90,9 +191,9 @@ static void llm_response_cb(int status, const uint8_t *body,
             llm_dat.valid = 1;
             llm_dat.error = 0;
             llm_dat.updated_ms = fm1_ms;
-            modd_log_int("wifi: llm ok len=", (int32_t)lim);
+            modd_log_int("llm: ok len=", (int32_t)lim);
         } else {
-            modd_log("wifi: llm response missing text field");
+            modd_log("llm: response missing content field");
             llm_dat.error = 1;
         }
     }
@@ -109,36 +210,36 @@ static void llm_init(void)
     llm_dat.error = 0;
     llm_dat.text[0] = 0;
     llm_dat.text_len = 0;
-    llm_proxy_host[0] = 0;
+
+    llm_parse_api_url();
+
+    /* build "Bearer <key>" auth header */
+    {
+        const char *key = CONFIG_OPENROUTER_API_KEY;
+        uint32_t i = 0;
+        const char *s = "Bearer ";
+        while (*s && i + 1 < sizeof(llm_auth))
+            llm_auth[i++] = *s++;
+        while (*key && i + 1 < sizeof(llm_auth))
+            llm_auth[i++] = *key++;
+        llm_auth[i] = 0;
+    }
 }
 
-static void llm_set_proxy(const char *host)
-{
-    uint32_t i;
-    for (i = 0; i < sizeof(llm_proxy_host) - 1 && host[i]; i++)
-        llm_proxy_host[i] = host[i];
-    llm_proxy_host[i] = 0;
-}
-
-/* Start an LLM request. prompt is URL-safe (alphanumeric + basic punctuation).
- * Returns 0 on success, -1 if busy or not configured. */
 static int llm_generate(const char *prompt)
 {
     if (llm_state == LLM_FETCH || llm_state == LLM_WAIT)
         return -1;
-    if (!llm_proxy_host[0])
+    if (!llm_api_host[0])
         return -1;
 
-    {
-        uint32_t i;
-        for (i = 0; i < sizeof(llm_prompt_buf) - 1 && prompt[i]; i++)
-            llm_prompt_buf[i] = prompt[i];
-        llm_prompt_buf[i] = 0;
-    }
+    if (llm_build_request(prompt, 256) != 0)
+        return -1;
 
-    if (!llm_has_need) { net_need(); llm_has_need = 1; }   /* held until the request ends */
+    if (!llm_has_need) { net_need(); llm_has_need = 1; }
     llm_state = LLM_FETCH;
     llm_start_ms = fm1_ms;
+    llm_dat.valid = 0;
     llm_dat.error = 0;
     return 0;
 }
@@ -151,35 +252,25 @@ static void llm_poll(void)
     }
     switch (llm_state) {
 
-    case LLM_FETCH: {
-        char path[384];
-        uint32_t pi = 0;
-        char encoded[256];
-        const char *s;
-
+    case LLM_FETCH:
         if (http_busy()) break;
 
-        /* /generate?prompt=<url-encoded prompt> */
-        s = "/generate?prompt=";
-        while (*s) path[pi++] = *s++;
-
-        llm_urlencode(encoded, sizeof(encoded), llm_prompt_buf);
-        s = encoded;
-        while (*s && pi < sizeof(path) - 1) path[pi++] = *s++;
-        path[pi] = 0;
-
-        if (http_get(llm_proxy_host, path, llm_response_cb, 0) == 0) {
+        http_set_port(llm_api_port);
+        if (llm_api_tls) http_set_tls(1);
+        http_set_auth(llm_auth);
+        if (http_post(llm_api_host, llm_api_path,
+                      llm_req_buf, llm_req_len,
+                      llm_response_cb, 0) == 0) {
             llm_state = LLM_WAIT;
         } else {
             llm_state = LLM_IDLE;
             llm_dat.error = 1;
         }
         break;
-    }
 
     case LLM_WAIT:
         if (fm1_ms - llm_start_ms > LLM_TIMEOUT_MS) {
-            modd_log("wifi: llm timeout");
+            modd_log("llm: timeout");
             llm_dat.error = 1;
             llm_state = LLM_IDLE;
         }
@@ -211,11 +302,15 @@ struct llm_data {
     uint32_t updated_ms;
     uint8_t  valid;
     uint8_t  error;
+    uint8_t  state;
+    uint8_t  _pad;
+    uint32_t start_ms;
+    uint8_t  has_need;
 };
 
 static struct llm_data llm_dat;
+#define llm_state     llm_dat.state
 static void llm_init(void) {}
-static void llm_set_proxy(const char *host) { (void)host; }
 static int  llm_generate(const char *prompt) { (void)prompt; return -1; }
 static void llm_poll(void) {}
 static int  llm_busy(void) { return 0; }

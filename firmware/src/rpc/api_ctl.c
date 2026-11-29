@@ -1471,6 +1471,44 @@ static void api_test_ota(const char *const *a)
 #endif
 #endif
 
+/* ---------------------------------------------------------------- llm --- */
+
+#ifdef CONFIG_LLM
+
+static void api_llm(const char *const *a)
+{
+    (void)a;
+    struct rpc_tx *tx = &rpc_tx_static;
+    const struct llm_data *d = llm_get();
+    rpc_http_json_ok(tx);
+    rpc_tx_key_int(tx, "busy",  llm_busy());
+    rpc_tx_char(tx, ',');
+    rpc_tx_key_int(tx, "valid", (int32_t)d->valid);
+    rpc_tx_char(tx, ',');
+    rpc_tx_key_int(tx, "error", (int32_t)d->error);
+    rpc_tx_char(tx, ',');
+    rpc_tx_key_int(tx, "state", (int32_t)llm_state);
+    rpc_tx_char(tx, ',');
+    rpc_tx_key_int(tx, "http_busy", http_busy());
+    if (d->valid && d->text_len > 0) {
+        rpc_tx_char(tx, ',');
+        rpc_tx_key_str(tx, "text", d->text);
+    }
+    rpc_http_json_end(tx);
+}
+
+static void api_llm_generate(const char *const *a)
+{
+    struct rpc_tx *tx = &rpc_tx_static;
+    const char *prompt = a[0] ? api_arg_str(a[0], "prompt") : "hello";
+    int rc = llm_generate(prompt);
+    rpc_http_json_ok(tx);
+    rpc_tx_key_int(tx, "rc", rc);
+    rpc_http_json_end(tx);
+}
+
+#endif
+
 /* ------------------------------------------------------------- routes --- */
 
 /* {name} matches one path segment, handed to the handler as a[i] in order; literal
@@ -1551,6 +1589,10 @@ static const struct {
 #endif
     { "/api/led/{id}",                            api_led_test },
     { "/api/led/fill/{to}",                      api_led_fill },
+#ifdef CONFIG_LLM
+    { "/api/llm",                                 api_llm },
+    { "/api/llm/generate/{prompt}",               api_llm_generate },
+#endif
 #ifdef CONFIG_EMU
 #ifdef CONFIG_UDISK
     { "/api/test/ota",                            api_test_ota },
