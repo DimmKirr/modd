@@ -106,14 +106,14 @@ class ArenaTest(ApiTestCase):
                           timeout=20, poll=0.3, what='fx off, its block back')
 
     def test_d_refuse_switch_still_works(self):
-        self.api.get('/api/fx/refuse/1')
+        self.api.get('/api/arena/refuse/1')
         try:
             self.api.get(f'/api/fx/slot/on/{FLANGER}/100')
             self.api.wait_for(lambda: (lambda d: d if d['state'] == 'refused' else None)(self.api.get('/api/fx/slot')),
                               timeout=20, poll=0.3, what='refused')
             self.assertEqual(self.arena()['used'], 0)
         finally:
-            self.api.get('/api/fx/refuse/0')
+            self.api.get('/api/arena/refuse/0')
 
 
 if __name__ == '__main__':

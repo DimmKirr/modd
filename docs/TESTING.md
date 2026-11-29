@@ -121,7 +121,7 @@ and fields that build has. A summary:
 |------|-------|---------|
 | page list, current page, jump | `/api/pages`, `/api/page`, `/modd/<page>[/<sub>]` | `RPC` |
 | buttons, encoders, note keys, master pot | `/api/input/button/<name>/tap\|hold/<ms>\|down\|up`, `/api/input/enc/<name>/<clicks>`, `/api/input/key/<midi>[,<midi>…]/down\|up\|tap/<ms>`, `/api/input/pot/master/<0..1023>\|release`, state in `/api/input` | `RPC_INPUT` |
-| track engine | `/api/track/<n\|sel>[/engine/<name>]` | `RPC_INPUT` |
+| track engine | `/api/track/<n\|sel>[/engine/<name>]` | `AUDIO` |
 | audio level, last 8192 output samples | `/api/audio`, `/api/audio/capture` | `RPC_AUDIO_TAP` (EMU) |
 | memory read, byte search | `/api/mem/<hex addr>/<len>`, `/api/mem/find/<hex>` | `RPC_MEM` |
 | LCD, log | `/api/screenshot`, `/api/log` | `DEBUG_FRAMEBUFFER`, `DEBUG_LOG` |

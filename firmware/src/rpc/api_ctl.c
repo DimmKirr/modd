@@ -319,6 +319,24 @@ static void api_info(const char *const *a)
     rpc_tx_char(tx, ',');
     rpc_tx_key_uint(tx, "ota_staged", ota_staged());
 #endif
+    if (fm1_crash.magic == FM1_CRASH_MAGIC) {
+        rpc_tx_char(tx, ',');
+        rpc_tx_key_uint(tx, "crash_pc", fm1_crash.pc);
+        rpc_tx_char(tx, ',');
+        rpc_tx_key_uint(tx, "crash_ra", fm1_crash.rets);
+        rpc_tx_char(tx, ',');
+        rpc_tx_key_uint(tx, "crash_sp", fm1_crash.sp);
+        rpc_tx_char(tx, ',');
+        rpc_tx_key_uint(tx, "crash_vec", fm1_crash.vec);
+        rpc_tx_char(tx, ',');
+        rpc_tx_key_uint(tx, "crash_ms", fm1_crash.uptime_ms);
+        rpc_tx_char(tx, ',');
+        rpc_tx_key_uint(tx, "crash_count", fm1_crash.count);
+        rpc_tx_char(tx, ',');
+        rpc_tx_key_uint(tx, "crash_dbg", fm1_crash.dbg);
+        rpc_tx_char(tx, ',');
+        rpc_tx_key_uint(tx, "crash_emu", fm1_crash.emu);
+    }
     rpc_http_json_end(tx);
 }
 
@@ -697,13 +715,6 @@ static void api_fx_unit(const char *const *a)
     api_fx_json();
 }
 
-static void api_fx_refuse(const char *const *a)
-{
-    int32_t v;
-    if (!api_arg_int(a[0], "value", 0, 1, &v)) return;
-    modd_arena_refuse = (uint8_t)v;
-    api_fx_json();
-}
 #endif /* CONFIG_FX_HOST */
 
 #ifdef CONFIG_ARENA_MELODEE
@@ -771,22 +782,17 @@ static void api_arena_release(const char *const *a)
     modd_arena_probe_release((uint32_t)part);
     api_arena_json(1, 0);
 }
+
+static void api_arena_refuse(const char *const *a)
+{
+    int32_t v;
+    if (!api_arg_int(a[0], "value", 0, 1, &v)) return;
+    modd_arena_refuse = (uint8_t)v;
+    api_arena_json(1, 0);
+}
 #endif /* CONFIG_ARENA_MELODEE */
 
-static void api_engine(const char *const *a)
-{
-    struct rpc_tx *tx = &rpc_tx_static;
-    (void)a;
-    rpc_http_json_ok(tx);
-#ifdef CONFIG_AUDIO
-    rpc_tx_key_int(tx, "engine_index", (int32_t)modd_engine_of(modd_trk(modd_sel())));
-    rpc_tx_char(tx, ',');
-    rpc_tx_key_int(tx, "voice_count", (int32_t)NVOICE);
-#else
-    rpc_tx_key_str(tx, "error", "audio not configured");
-#endif
-    rpc_http_json_end(tx);
-}
+/* /api/engine removed — use /api/track/sel instead */
 
 #ifdef CONFIG_RPC_AUDIO_TAP
 /* the last AUDIO_TAP_N output samples, oldest first; the ring stops while it is read */
@@ -1157,7 +1163,12 @@ static void api_pot_release(const char *const *a)
     master_pot_override = -1;
     api_input_ok("pot", -1);
 }
+#endif /* CONFIG_AUDIO */
+#endif /* CONFIG_RPC_INPUT */
 
+/* ------------------------------------------------------------- tracks --- */
+
+#ifdef CONFIG_AUDIO
 static void api_track_json(uint32_t k)
 {
     struct rpc_tx *tx = &rpc_tx_static;
@@ -1209,7 +1220,6 @@ static void api_track_engine(const char *const *a)
     api_track_json((uint32_t)k);
 }
 #endif /* CONFIG_AUDIO */
-#endif /* CONFIG_RPC_INPUT */
 
 /* ------------------------------------------------------------- memory --- */
 
@@ -1488,10 +1498,9 @@ static const struct {
     { "/api/screenshot",                          api_screenshot },
 #endif
 #ifdef CONFIG_MIRROR
-    { "/mirror",                                  api_mirror_page },
+    { "/api/mirror",                              api_mirror_page },
 #endif
     { "/api/audio",                               api_audio },
-    { "/api/engine",                              api_engine },
 #ifdef CONFIG_RPC_AUDIO_TAP
     { "/api/audio/capture",                       api_audio_capture },
 #endif
@@ -1508,10 +1517,10 @@ static const struct {
     { "/api/fx/slot/off",                         api_fx_off },
     { "/api/fx/slot/on/{type}/{amount}",          api_fx_on },
     { "/api/fx/slot/unit/{unit}/{type}/{amount}", api_fx_unit },
-    { "/api/fx/refuse/{value}",                   api_fx_refuse },
 #endif
 #ifdef CONFIG_ARENA_MELODEE
     { "/api/arena",                               api_arena },
+    { "/api/arena/refuse/{value}",                api_arena_refuse },
     { "/api/arena/release/{part}",                api_arena_release },
     { "/api/arena/probe/{style}/{part}/{bytes}",  api_arena_probe },
 #endif
@@ -1530,9 +1539,11 @@ static const struct {
 #ifdef CONFIG_AUDIO
     { "/api/input/pot/master/release",            api_pot_release },
     { "/api/input/pot/master/{value}",            api_pot },
+#endif
+#endif
+#ifdef CONFIG_AUDIO
     { "/api/track/{track}",                       api_track },
     { "/api/track/{track}/engine/{engine}",       api_track_engine },
-#endif
 #endif
 #ifdef CONFIG_RPC_MEM
     { "/api/mem/find/{hex}",                      api_mem_find },

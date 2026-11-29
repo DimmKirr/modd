@@ -53,7 +53,7 @@ class TestRealSources(unittest.TestCase):
     def test_guards_of_routes(self):
         p = FULL['paths']
         self.assertEqual(p['/api/input'].get('x-kconfig'), ['RPC_INPUT'])
-        self.assertEqual(p['/api/track/{track}'].get('x-kconfig'), ['AUDIO', 'RPC_INPUT'])
+        self.assertEqual(p['/api/track/{track}'].get('x-kconfig'), ['AUDIO'])
         self.assertEqual(p['/api/mem/find/{hex}'].get('x-kconfig'), ['RPC_MEM'])
         self.assertEqual(p['/openapi.json'].get('x-kconfig'), ['RPC_OPENAPI'])
         self.assertNotIn('x-kconfig', p['/api/info'])
@@ -114,7 +114,7 @@ class TestRealSources(unittest.TestCase):
     def test_release_build(self):
         doc = build(RELEASE)
         for path in doc['paths']:
-            self.assertFalse(path.startswith(('/api/input', '/api/track', '/api/mem', '/api/audio/capture',
+            self.assertFalse(path.startswith(('/api/input', '/api/mem', '/api/audio/capture',
                                               '/api/screenshot')), path)
         self.assertNotIn('rms', schema_200(doc, '/api/audio')['properties'])
         self.assertNotIn('InputOk', doc['components']['schemas'])

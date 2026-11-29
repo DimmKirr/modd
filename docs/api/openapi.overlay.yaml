@@ -205,10 +205,10 @@ paths:
     tags: [audio]
     operationId: fxSlotUnit
 
-  /api/fx/refuse/{value}:
+  /api/arena/refuse/{value}:
     summary: Test switch, 1 = the arena refuses every request
     tags: [audio]
-    operationId: fxRefuse
+    operationId: arenaRefuse
 
   /api/arena:
     summary: The one memory arena (Melodee resources.c) and every live block in it
@@ -237,11 +237,6 @@ paths:
     description: "melodee: resource_get(RES_ENGINE0 + part, bytes). sloop: eng_arena_of(track, engine), the adapter's fixed per-part arena of that size. A request over the capacity is refused (ok false, failures up), never a reset."
     tags: [audio]
     operationId: arenaProbe
-
-  /api/engine:
-    summary: The selected track's engine
-    tags: [audio]
-    operationId: getEngine
 
   /api/audio/capture:
     summary: The last 8192 output samples (emulator builds)

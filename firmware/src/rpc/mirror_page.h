@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Dmitry Kireev (@DimmKirr)
 // Decoder based on fm1-base web/mirror/index.html (MPL-2.0, Charles Vestal)
-/* Mirror viewer HTML page, served at GET /mirror as text/html.
+/* Mirror viewer HTML page, served at GET /api/mirror as text/html.
  * Self-contained: no external dependencies. Connects via WebSocket
  * to the same host, receives binary mirror frames (no SysEx). */
 

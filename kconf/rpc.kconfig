@@ -18,14 +18,14 @@ config RPC_PORT
     default 80
 
 config RPC_INPUT
-    bool "REST routes for panel input and engine select (test builds)"
+    bool "REST routes for panel input injection (test builds)"
     depends on RPC && INPUT && HAL_INPUT_MELODEE
     default n
     help
       GET /api/input/... presses buttons and note keys, turns encoders and
-      holds the master pot; GET /api/track/<n|sel>/engine/<name> switches a
-      track's engine. Keys are ORed into the panel scan, so debounce, hold
-      times, edges and LEDs follow the same path as a finger on the panel.
+      holds the master pot. Keys are ORed into the panel scan, so debounce,
+      hold times, edges and LEDs follow the same path as a finger on the
+      panel. Track and engine routes (/api/track) are under CONFIG_AUDIO.
       The port has no authentication: anyone on the network can play the
       instrument. For emulator and test builds.
 

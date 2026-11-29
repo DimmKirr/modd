@@ -42,13 +42,13 @@ class FxHostTest(ApiTestCase):
         self.go_home()
         self.api.set_engine('ANALOG')
         self.api.pot(1023)
-        self.api.get('/api/fx/refuse/0')
+        self.api.get('/api/arena/refuse/0')
         self.switch_off()
         self.api.wait_ms(300)
         self.up0 = self.api.info()['uptime_ms']
 
     def tearDown(self):
-        self.api.get('/api/fx/refuse/0')
+        self.api.get('/api/arena/refuse/0')
         self.switch_off()
         self.assertAlive()
         self.assertGreaterEqual(self.api.info()['uptime_ms'], self.up0, 'uptime went backwards: the firmware reset')
@@ -101,7 +101,7 @@ class FxHostTest(ApiTestCase):
         api = self.api
         dry = api.record_note('C4')
         self.assertEqual(self.slot()['state'], 'off')
-        api.get('/api/fx/refuse/1')
+        api.get('/api/arena/refuse/1')
         self.slot(f'/on/{FLANGER}/127')
         d = self.wait_state('refused')
         self.assertEqual(d['arena_used'], 0)

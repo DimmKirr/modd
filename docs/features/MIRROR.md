@@ -7,7 +7,7 @@ is **off in every defconfig since 2026-11-27** because of the transport limits l
 ## Enable and view
 
 1. Set `CONFIG_MIRROR=y` (`task config`, Debug menu; needs `RPC` and `LWIP`) and build.
-2. Open `http://<fm1-address>:<rpc-port>/mirror` in a browser. The page is served by the firmware
+2. Open `http://<fm1-address>:<rpc-port>/api/mirror` in a browser. The page is served by the firmware
    and opens a WebSocket to the same host.
 
 The page has zoom (x2, x3), a **Smooth** toggle (the browser's own interpolation in place of square
@@ -24,7 +24,7 @@ of flash for the page. No framebuffer.
 | `firmware/src/debug/mirror_ws.c` | modd adapter | The transport hooks `mirror.c` asks for, on a WebSocket |
 | `firmware/src/rpc/rpc_ws.c` | modd | `ws_send_bin()`, binary frames |
 | `firmware/src/rpc/rpc_server.c` | modd | Routes binary frames to `mirror_ws_recv()` |
-| `firmware/src/rpc/mirror_page.h` | modd, decoder based on fm1-base `web/mirror/index.html` | The viewer, one C string, route `/mirror` in `api_ctl.c` |
+| `firmware/src/rpc/mirror_page.h` | modd, decoder based on fm1-base `web/mirror/index.html` | The viewer, one C string, route `/api/mirror` in `api_ctl.c` |
 | `patches/melodee/0001-lcd-debug-framebuffer-hooks.patch` | PATCHED | Calls `mirror_blit` / `mirror_fill` from `lcd_blit` / `lcd_fill` |
 
 Because the hook is in `lcd_blit` / `lcd_fill`, every shell that draws through that LCD driver is
