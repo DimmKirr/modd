@@ -94,6 +94,10 @@ static int usb_host_enumerate(void)
     usb_device_desc_t dev;
     int r;
 
+#ifdef CONFIG_USB_AUDIO_HOST
+    uhost.uac_ep_out = 0;
+#endif
+
     /* 1. GET_DESCRIPTOR(DEVICE) at addr 0, first 8 bytes for bMaxPacketSize0 */
     usb_host_sie_wr(SIE_FADDR, 0);
     usb_host_sie_wr(SIE_INDEX, 0);

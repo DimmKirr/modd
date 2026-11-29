@@ -78,7 +78,7 @@ FM1_INLINE void fm1_usb_host_attach(void *ep0)
     FM1_USB_CON0 = 0;
     FM1_USB_CON1 = 0;
     FM1_USB_IO_CON0 = 0;
-    FM1_USB_IO_CON0 |= (1u << 10) | (1u << 9) | (1u << 5) | (1u << 4);
+    FM1_USB_IO_CON0 |= (1u << 12) | (1u << 10) | (1u << 9) | (1u << 5) | (1u << 4);
     FM1_USB_IO_CON0 &= ~((1u << 11) | (1u << 8));
     FM1_USB_CON0 |= 0x25u;
 }

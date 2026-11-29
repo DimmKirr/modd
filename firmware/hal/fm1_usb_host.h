@@ -269,6 +269,10 @@ static int usb_host_bus_reset(void)
     uint32_t attempt;
     for (attempt = 0; attempt < 4; attempt++) {
         fm1_wdt_feed();
+        /* Clear HS Enable before reset to force Full-Speed only: some devices
+           respond to HS chirp but cannot sustain HS data, causing silent
+           setup failures (CSR0 Error with no handshake). */
+        usb_host_sie_wr(SIE_POWER, 0);
         usb_host_sie_wr(SIE_POWER, 0x08u);
         usb_settle_ms(50);
         usb_host_sie_wr(SIE_POWER, 0);
@@ -276,7 +280,11 @@ static int usb_host_bus_reset(void)
            cap at 400 to stay well within the 8 s watchdog window) */
         usb_settle_ms(attempt < 2 ? (100u << attempt) : 400u);
         uint32_t dc = usb_host_sie_rd(SIE_DEVCTL);
-        if (dc & 0x40u) return 1;   /* FSDev detected */
+        uint32_t pw = usb_host_sie_rd(SIE_POWER);
+        if (dc & 0x40u) {
+            usb_host_log_hex8("usb: reset pw=", pw);
+            return 1;   /* FSDev detected */
+        }
         if (dc & 0x20u) return -1;  /* LSDev: not supported */
         usb_host_log_hex8("usb: reset retry dc=", dc);
     }

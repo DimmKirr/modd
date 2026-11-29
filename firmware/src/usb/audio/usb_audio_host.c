@@ -299,6 +299,7 @@ static void usb_audio_host_detach(void)
     uac_src_prev[0] = 0;
     uac_src_prev[1] = 0;
     uhost.uac_ep_out = 0;
+    uhost.state = UHOST_ENUMERATED;
     modd_log("uac: detached");
     toast_status("USB DAC off");
 }
@@ -402,6 +403,9 @@ static void usb_audio_host_feed(const int32_t *o, uint32_t frames)
 
 /* ---- Main-loop poll: dequeue one frame, send via ISO OUT ---- */
 
+static uint32_t uac_frames_sent, uac_frames_empty, uac_iso_errors;
+static uint32_t uac_diag_next;
+
 static void usb_audio_host_poll(void)
 {
     if (uac_test_mode) return;
@@ -411,6 +415,17 @@ static void usb_audio_host_poll(void)
         return;
     }
     if (uhost.state != UHOST_UAC_READY || !uac_frame_bytes) return;
+
+    /* Periodic diagnostic */
+    if (fm1_ms >= uac_diag_next) {
+        uac_diag_next = fm1_ms + 5000u;
+        modd_log_int("uac: sent ", (int32_t)uac_frames_sent);
+        modd_log_int("uac: empty ", (int32_t)uac_frames_empty);
+        if (uac_iso_errors)
+            modd_log_int("uac: iso err ", (int32_t)uac_iso_errors);
+        modd_log_int("uac: ring wr=", (int32_t)uac_ring_wr);
+        modd_log_int("uac: ring rd=", (int32_t)uac_ring_rd);
+    }
 
     uint32_t wr = uac_ring_wr;
     uint32_t rd = uac_ring_rd;
@@ -429,7 +444,10 @@ static void usb_audio_host_poll(void)
         send_bytes = base_samples * uhost.uac_channels * bps;
     }
 
-    if (avail < send_bytes) return;
+    if (avail < send_bytes) {
+        uac_frames_empty++;
+        return;
+    }
 
     uac_select();
 
@@ -438,8 +456,10 @@ static void usb_audio_host_poll(void)
     for (i = 0; i < send_bytes; i++)
         uac_dma_tx[i] = uac_ring[(rd + i) & (UAC_RING_SIZE - 1)];
 
-    usb_iso_out(USB_AUDIO_HOST_EP, uac_dma_tx, uhost.uac_max_packet,
+    int r = usb_iso_out(USB_AUDIO_HOST_EP, uac_dma_tx, uhost.uac_max_packet,
                 uhost.uac_ep_out, uac_dma_tx, send_bytes);
+    if (r < 0) uac_iso_errors++;
+    else uac_frames_sent++;
     uac_ring_rd = rd + send_bytes;
 }
 
