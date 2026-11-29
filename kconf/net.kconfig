@@ -35,4 +35,39 @@ config USB_NET_ECM
     help
       Internal: CDC-ECM driver. Selected automatically by USB_NET.
 
+config TLS
+    bool "TLS client (BearSSL, HTTPS support)"
+    depends on LWIP
+    default n
+    help
+      TLS 1.2 client using BearSSL. Adds HTTPS support to the HTTP
+      client: a request to port 443 or an https:// URL is wrapped with
+      TLS. Single cipher suite (ECDHE-ECDSA-AES128-GCM-SHA256), server
+      certificate chain not validated. About 25-35K flash, ~19K in
+      .pool_net, no heap allocations. BearSSL is MIT licensed.
+
+config OTA_HTTP
+    bool "HTTP firmware update (download .fwsc to USB disk)"
+    depends on LWIP
+    depends on UDISK
+    select TLS
+    default n
+    help
+      CHECK UPDATE in the Settings menu. Fetches the release list from
+      a configured HTTPS endpoint, lets the user pick a version, and
+      downloads the .fwsc to the USB disk. Reboot holding OCT+ to
+      flash it from the bootloader's disk browser. Selects TLS for
+      HTTPS access to the firmware repository.
+
+config MODD_REPOSITORY_URL
+    string "Firmware repository URL"
+    depends on OTA_HTTP
+    default "https://modd-firmware.kirr.dev/"
+    help
+      Base URL of the firmware repository. The OTA module fetches
+      index.json from this URL to list available builds, then
+      downloads the selected .fwsc from the same host. HTTPS URLs
+      (port 443) use TLS automatically. Override for testing with
+      a local mock server (plain HTTP on localhost).
+
 endmenu

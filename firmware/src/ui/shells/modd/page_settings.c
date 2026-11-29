@@ -212,12 +212,40 @@ static void minstr_leave(void)
 }
 #endif
 
+#ifdef CONFIG_OTA_HTTP
+/* ---------------------------------------------------- OTA release list --- */
+static lvt_list_t mota_list;
+static uint8_t    mota_open;
+
+static void mota_enter(void)
+{
+    lv_obj_clean(lvt_set.list);
+    lvt_list_init(&mota_list, &LIST_OTA, ENC_ALGO);
+    lvt_list_build(&mota_list, lvt_set.list, 5, MSET_ROW_H);
+    lvt_list_open(&mota_list);
+    mota_open = 1;
+}
+
+static void mota_leave(void)
+{
+    if (!mota_open)
+        return;
+    mota_open = 0;
+    lvt_list_close(&mota_list);
+    if (ota_http_busy())
+        ota_http_cancel();
+}
+#endif
+
 /* the tab's rows, made again when the tab changes */
 static void mset_build(void)
 {
     uint32_t r, n = mset_nrows(), t;
 #ifdef CONFIG_DOCK
     minstr_leave();
+#endif
+#ifdef CONFIG_OTA_HTTP
+    mota_leave();
 #endif
     lv_obj_clean(lvt_set.list);
     lvt_set.nrows = 0;
@@ -262,6 +290,15 @@ static void mset_show(void)
 #ifdef CONFIG_DOCK
     if (mset.tab == SMTAB_INSTR) {
         lvt_list_poll(&minstr_list);
+        lvt_footer("", "", "");
+        return;
+    }
+#endif
+#ifdef CONFIG_OTA_HTTP
+    if (!mota_open && ota.state == OTA_SHOW_LIST && ota.n_releases > 0)
+        mota_enter();
+    if (mota_open) {
+        lvt_list_poll(&mota_list);
         lvt_footer("", "", "");
         return;
     }
@@ -356,6 +393,10 @@ static int settings_algo(int32_t clicks)
     if (mset.tab == SMTAB_INSTR)
         return lvt_list_input(&minstr_list, ENC_ALGO, clicks);
 #endif
+#ifdef CONFIG_OTA_HTTP
+    if (mota_open)
+        return lvt_list_input(&mota_list, ENC_ALGO, clicks);
+#endif
     if (r < 0) r = 0;
     if (n > 0 && r >= n) r = n - 1;
     mset_select((uint32_t)r);
@@ -375,6 +416,18 @@ static int settings_button(uint32_t id, uint32_t down)
             return 1;
         if (id == BTN_OCTDN && !down) {         /* short-: nothing to go up to, settings close */
             nav_open_view(VIEW_HOME);
+            return 1;
+        }
+        return 0;
+    }
+#endif
+#ifdef CONFIG_OTA_HTTP
+    if (mota_open && (id == BTN_OCTUP || id == BTN_OCTDN)) {
+        if (lvt_list_button(&mota_list, id, down))
+            return 1;
+        if (id == BTN_OCTDN && !down) {
+            mota_leave();
+            mset_build();
             return 1;
         }
         return 0;
@@ -456,15 +509,23 @@ static void settings_status(void)
     mset_show();
 }
 
+static void settings_leave(void)
+{
+#ifdef CONFIG_DOCK
+    minstr_leave();
+#endif
+#ifdef CONFIG_OTA_HTTP
+    mota_leave();
+#endif
+}
+
 static const modd_page_t PAGE_SETTINGS = {
     .name   = "MENU",
     .title  = "Settings",
     .view   = VIEW_SETTINGS,
     .flags  = PAGEF_SYSTEM,
     .enter  = settings_enter,
-#ifdef CONFIG_DOCK
-    .leave  = minstr_leave,
-#endif
+    .leave  = settings_leave,
     .status = settings_status,
     .controls  = SETTINGS_CONTROLS,
     .ncontrols = 2,

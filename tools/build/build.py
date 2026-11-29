@@ -595,6 +595,64 @@ def extract_section(elf, section):
     return blob
 
 
+BEARSSL = FW / 'vendor' / 'bearssl'
+
+
+def bearssl_flags():
+    """Include paths for BearSSL."""
+    return [f'-I{BEARSSL / "inc"}']
+
+
+def build_bearssl():
+    """Compile BearSSL into OUT/bearssl/libbearssl.a."""
+    if not (BEARSSL / 'src').is_dir():
+        raise SystemExit(f"{BEARSSL.relative_to(ROOT)} not found. Run 'task vendor:ensure'.")
+    out = OUT / 'bearssl'
+    out.mkdir(parents=True, exist_ok=True)
+
+    cflags = ['-mcpu=r3', '-mfprev1', '-ffp-contract=off', '-Os',
+              '-ffunction-sections', '-fdata-sections', '-fno-builtin',
+              '-w',
+              *([] if OPEN else ['-isystem', str(toolchain_path() / 'pi32v2' / 'include')]),
+              f'-I{BEARSSL / "inc"}', f'-I{BEARSSL / "src"}',
+              f'-I{FW / "src" / "libc"}']
+
+    conf_key = '\0'.join(cflags)
+    key = hashlib.sha256(conf_key.encode()).hexdigest()
+    stamp = out / 'flags.sha256'
+    fresh = stamp.exists() and stamp.read_text() == key
+    if not fresh:
+        for stale in out.glob('*.o'):
+            stale.unlink()
+        stamp.write_text(key)
+
+    skip = {'ec_prime_i31_secp256r1', 'ec_prime_i31_secp384r1', 'ec_prime_i31_secp521r1'}
+    srcs = sorted(s for s in BEARSSL.joinpath('src').rglob('*.c') if s.stem not in skip)
+
+    todo = []
+    objs = []
+    for src in srcs:
+        obj = out / (src.parent.name + '_' + src.stem + '.o')
+        objs.append(obj)
+        if not obj.exists() or obj.stat().st_mtime < src.stat().st_mtime:
+            todo.append((src, obj))
+    lib = out / 'libbearssl.a'
+    if todo:
+        jobs = int(os.environ.get('MODD_JOBS', min(4, os.cpu_count() or 2)))
+        print(f'build: bearssl: compiling {len(todo)} of {len(srcs)} files ({jobs} jobs)...')
+
+        def compile_one(pair):
+            tc('cc', *cflags, '-c', pair[0], '-o', pair[1])
+
+        with ThreadPoolExecutor(jobs) as pool:
+            list(pool.map(compile_one, todo))
+    if todo or not lib.exists():
+        lib.unlink(missing_ok=True)
+        tc('pi32v2/bin/ar', 'rcs', lib, *objs)
+    print(f'build: bearssl: {lib.relative_to(ROOT)} ({len(objs)} objects)')
+    return lib
+
+
 LVGL = FW / 'vendor' / 'lvgl'
 LVGL_CONF = FW / 'src' / 'ui' / 'shells' / 'modd'   # lv_conf.h, project-owned
 
@@ -716,6 +774,9 @@ def build(dry_run=False):
             f'{config_h} not found. Run "task config:generate:local" first.')
 
     enabled = set(re.findall(r'^#define CONFIG_(\w+) 1$', config_h.read_text(), re.M))
+
+    if 'TLS' in enabled:
+        flags.extend(bearssl_flags())
 
     # Upstream patch series (patches/<upstream>/, docs/PORTING.md "Patches"): `task vendor:patch` copies
     # the patched files to GEN/patched/upstream/<name>/. That directory goes first on the include path, so
@@ -875,6 +936,8 @@ def build(dry_run=False):
     objs.append(str(OUT / 'modd.o'))
     if 'UI_SHELL_MODD' in enabled:
         objs.append(str(build_lvgl()))   # after modd.o: the linker takes what it refers to
+    if 'TLS' in enabled:
+        objs.append(str(build_bearssl()))
 
     if 'USB_HOST' in enabled:
         sdk = Path(os.environ.get('AC79_SDK', Path.home() / '.fm1-toolchain' / 'AC79_SDK'))

@@ -525,6 +525,12 @@ int usb_host_timeout(unsigned int ms) { (void)ms; return 0; }
 
 static uint8_t ep0buf[64 + 4] __attribute__((aligned(4)));
 static uint8_t *usb_host_rxbuf;
+/* SIE mutual exclusion: the ISR's usb_poll skips its cycle when a task
+ * holds the SIE registers (ECM bulk, notify, linkoutput).  Set/cleared
+ * by usb_sie_acquire / usb_sie_release in task context only. */
+static volatile uint8_t usb_sie_locked;
+static void usb_sie_acquire(void) { usb_sie_locked = 1; }
+static void usb_sie_release(void) { usb_sie_locked = 0; }
 #define EP0BUF_DEFINED
 #include "fm1_usb_host.h"
 #include "usb/host/usb_host_xfer.c"
@@ -817,9 +823,11 @@ static void modd_ble_sync(void) {}
 #endif /* CONFIG_LWIP */
 #include "net/net_need.c"      /* net_need() -> wifi_need() / eth_need() by link policy */
 #include "net/net.c"
+#include "net/tls.c"            /* TLS client layer (CONFIG_TLS): BearSSL over lwIP raw TCP */
 #include "net/http.c"
 #include "net/weather.c"         /* weather client on http.c; link-agnostic */
 #include "net/llm.c"             /* LLM client on http.c; link-agnostic */
+#include "net/ota_http.c"        /* HTTP OTA: download .fwsc to USB disk (CONFIG_OTA_HTTP) */
 #include "usb/net/usbnet.c"      /* USB network link (CONFIG_USB_NET), stubs otherwise */
 #include "usb/net/usbnet_ecm.c" /* CDC-ECM ethernet (CONFIG_USB_NET_ECM), stubs otherwise */
 #include "usb/audio/usb_audio_host.c"  /* USB DAC output (CONFIG_USB_AUDIO_HOST) */
@@ -1055,7 +1063,8 @@ void fm1_timer5_irq(void)
         static uint8_t usb_div;
         if (++usb_div >= 5u) {       /* 10 kHz / 5 = 2 kHz, matching Melodee/Felucca/SLOOP */
             usb_div = 0;
-            usb_poll();
+            if (!usb_sie_locked)
+                usb_poll();
         }
     }
 #endif
@@ -1332,9 +1341,24 @@ static void fm1_main(void)
     boot_text_1x(228, CONFIG_FIRMWARE_VERSION, BOOT_TEXT_DIM, BOOT_LOGO_BG);
     lcd_sync();
 
+    fm1_reset_reason();
     modd_debug_init();
     modd_log_init();
     modd_log("modd boot");
+    modd_log_u32("  rst_p3=", fm1_boot.p3_rst);
+    modd_log_u32("  rst_src=", fm1_boot.rst_src);
+    if (fm1_crash.magic == FM1_CRASH_MAGIC) {
+        modd_log("CRASH: previous run faulted");
+        modd_log_u32("  pc=", fm1_crash.pc);
+        modd_log_u32("  ra=", fm1_crash.rets);
+        modd_log_u32("  sp=", fm1_crash.sp);
+        modd_log_u32("  vec=", fm1_crash.vec);
+        modd_log_u32("  dbg=", fm1_crash.dbg);
+        modd_log_u32("  emu=", fm1_crash.emu);
+        modd_log_int("  ms=", (int32_t)fm1_crash.uptime_ms);
+        modd_log_int("  count=", (int32_t)fm1_crash.count);
+        modd_log_int("  early=", (int32_t)fm1_crash.early);
+    }
     modd_log(modd_manifest);
     MODD_MANIFEST_ANCHOR();
     modd_log("lcd: init OK");

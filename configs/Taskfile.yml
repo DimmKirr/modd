@@ -156,6 +156,29 @@ tasks:
     cmds:
       - uv run --quiet --group ui-test python -m pytest tests/usb/usb_otg_presence_safety_test.py -v {{.CLI_ARGS}}
 
+  # --- modd_emu_tls --------------------------------------------------------
+  build:modd_emu_tls:
+    desc: "Build modd_emu_tls defconfig (-> build/modd_emu_tls-open/modd.fwsc)"
+    dotenv: ['.env.emu']
+    env:
+      USE_OPEN_TOOLCHAIN: '{{env "USE_OPEN_TOOLCHAIN" | default "1"}}'
+    cmds:
+      - task: _build
+        vars: { DEFCONFIG: modd_emu_tls, OPEN: '{{env "USE_OPEN_TOOLCHAIN" | default "1"}}' }
+
+  test:modd_emu_tls:api:
+    desc: "Build modd_emu_tls + run TLS handshake tests"
+    dotenv: ['.env.emu']
+    env:
+      USE_OPEN_TOOLCHAIN: '{{env "USE_OPEN_TOOLCHAIN" | default "1"}}'
+    cmds:
+      - task: _test:api
+        vars:
+          DEFCONFIG: modd_emu_tls
+          OPEN: '{{env "USE_OPEN_TOOLCHAIN" | default "1"}}'
+          TC_SUFFIX_OVERRIDE: '{{if eq (env "USE_OPEN_TOOLCHAIN" | default "1") "1"}}-open{{end}}'
+          TESTS: 'tests/net/api_tls_handshake_test.py'
+
   # --- modd_felucca (hardware) ---------------------------------------------
   build:modd_felucca:
     desc: "Build modd_felucca defconfig (-> build/modd_felucca/modd.fwsc)"

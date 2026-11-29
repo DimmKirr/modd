@@ -113,6 +113,21 @@ directories:
       ref: STABLE-2_2_1_RELEASE
     excludePaths: [".git/**"]
 
+- path: firmware/vendor/bearssl
+  contents:
+  - path: .
+    lazy: true
+    git:
+      url: https://github.com/unkaktus/BearSSL
+      ref: 6a1dab03beac9a324fdaed36ffdeb5081ac64b9a
+      depth: 1
+    includePaths:
+    - LICENSE.txt
+    - inc/**/*
+    - src/**/*
+    excludePaths:
+    - .git/**
+
 - path: firmware/vendor/fatfs
   contents:
   - path: .

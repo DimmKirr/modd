@@ -156,6 +156,21 @@ static void modd_log_hex(const char *prefix, const uint8_t *data, uint32_t len)
     modd_log(line);
 }
 
+static void modd_log_u32(const char *prefix, uint32_t val)
+{
+    char line[MODD_LOG_LINE_LEN];
+    uint32_t i = 0, j;
+    static const char hx[] = "0123456789ABCDEF";
+    while (i < MODD_LOG_LINE_LEN - 10 && prefix[i]) {
+        line[i] = prefix[i];
+        i++;
+    }
+    for (j = 0; j < 8; j++)
+        line[i++] = hx[(val >> (28 - j * 4)) & 0x0Fu];
+    line[i] = 0;
+    modd_log(line);
+}
+
 static void modd_log_ip(const char *prefix, uint32_t ip)
 {
     char line[MODD_LOG_LINE_LEN];
@@ -185,6 +200,10 @@ static void modd_log_int(const char *prefix, int32_t val)
 static void modd_log_hex(const char *prefix, const uint8_t *data, uint32_t len)
 {
     (void)prefix; (void)data; (void)len;
+}
+static void modd_log_u32(const char *prefix, uint32_t val)
+{
+    (void)prefix; (void)val;
 }
 static void modd_log_ip(const char *prefix, uint32_t ip)
 {
