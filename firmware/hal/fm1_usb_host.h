@@ -267,16 +267,18 @@ static void usb_host_log_fail(int err)
 static int usb_host_bus_reset(void)
 {
     uint32_t attempt;
-    for (attempt = 0; attempt < 3; attempt++) {
+    for (attempt = 0; attempt < 4; attempt++) {
+        fm1_wdt_feed();
         usb_host_sie_wr(SIE_POWER, 0x08u);
-        usb_settle_ms(30);
+        usb_settle_ms(50);
         usb_host_sie_wr(SIE_POWER, 0);
-        usb_settle_ms(150);
+        /* escalate: 100, 200, 400, 400 ms (Melodee goes higher but we
+           cap at 400 to stay well within the 8 s watchdog window) */
+        usb_settle_ms(attempt < 2 ? (100u << attempt) : 400u);
         uint32_t dc = usb_host_sie_rd(SIE_DEVCTL);
         if (dc & 0x40u) return 1;   /* FSDev detected */
         if (dc & 0x20u) return -1;  /* LSDev: not supported */
         usb_host_log_hex8("usb: reset retry dc=", dc);
-        usb_settle_ms(200);
     }
     return 0;
 }
@@ -301,6 +303,7 @@ static void usb_host_poll(uint32_t now_ms)
                 modd_log_int("usb: no FS device, speed=", speed);
                 return;
             }
+            usb_settle_ms(50);
             int r = usb_host_enumerate();
             if (r == 0) {
                 toast_status("USB connected");

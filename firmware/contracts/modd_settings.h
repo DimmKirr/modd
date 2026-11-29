@@ -51,7 +51,7 @@ typedef struct {
                              * before this field existed has its _end byte (0) here and reads ON. */
 #endif
 #ifdef CONFIG_USB_AUDIO_HOST
-    uint8_t usb_dac_mode;  /* 0 = OFF, 1.. = index into UAC_MODE_LABELS[] */
+    uint8_t usb_audio_on;  /* 0 = OFF, 1 = ON (direction is automatic: host DAC or device line) */
 #endif
 #ifdef CONFIG_AUDIO_FELUCCA_STACK_INCLUDED
     uint8_t bpm_lock;      /* 0 = OFF, 1 = ON (SELECT=BPM only with GLO held) */
@@ -120,7 +120,7 @@ static void sys_settings_defaults(void)
     sys_settings.udisk_off = 0;  /* ON: the disk may be used when something needs it */
 #endif
 #ifdef CONFIG_USB_AUDIO_HOST
-    sys_settings.usb_dac_mode = 1; /* first enabled mode */
+    sys_settings.usb_audio_on = 1; /* ON */
 #endif
 #ifdef CONFIG_AUDIO_FELUCCA_STACK_INCLUDED
     sys_settings.bpm_lock = 0;
@@ -151,7 +151,7 @@ static void sys_settings_init(void)
     if (sys_settings.udisk_off > 1u) sys_settings.udisk_off = 0;
 #endif
 #ifdef CONFIG_USB_AUDIO_HOST
-    if (sys_settings.usb_dac_mode > UAC_N_MODES) sys_settings.usb_dac_mode = 1;
+    if (sys_settings.usb_audio_on > 1u) sys_settings.usb_audio_on = 1;
 #endif
 #ifdef CONFIG_AUDIO_FELUCCA_STACK_INCLUDED
     if (sys_settings.bpm_lock > 1u) sys_settings.bpm_lock = 0;

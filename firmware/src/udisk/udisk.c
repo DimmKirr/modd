@@ -173,6 +173,16 @@ static void udisk_poll(void)
         }
         return;
     }
+    /* Late MSC init: hub recorded MSC candidates but disk was off at discovery.
+       Now that udisk_active is set, mount the first candidate. */
+    if (!udisk_mounted && uhost.state == UHOST_ENUMERATED && usb_hub_msc_count > 0) {
+        uint8_t mi;
+        for (mi = 0; mi < usb_hub_msc_count; mi++) {
+            if (usb_hub_mount_msc_idx(mi) < 0) continue;
+            if (msc_init_device() == 0) break;
+            modd_log_int("udisk: late MSC init fail idx=", mi);
+        }
+    }
     if (!udisk_mounted && uhost.state == UHOST_MSC_READY)
         udisk_try_mount();
     if (udisk_mounted && uhost.state == UHOST_DISCONNECTED) {

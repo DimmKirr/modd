@@ -629,16 +629,14 @@ static int usb_hub_discover_device(uint8_t addr, uint8_t parent_hub,
     switch (iface_class) {
     case USB_CLASS_MSC:
 #ifdef CONFIG_UDISK
-        if (udisk_is_active()) {
-            r = usb_control_msg(USB_DIR_OUT, USB_REQ_SET_CONFIG,
-                                cfg->bConfigurationValue, 0, 0, 0);
-            if (r < 0) { modd_log_int("hub: set cfg fail r=", r); return r; }
-            usb_settle_ms(50);
-            usb_hub_parse_msc(addr, parent_hub, parent_port,
-                              ddev.idVendor, ddev.idProduct);
-        } else {
-            modd_log_int("hub: MSC skipped (off) addr=", addr);
-        }
+        r = usb_control_msg(USB_DIR_OUT, USB_REQ_SET_CONFIG,
+                            cfg->bConfigurationValue, 0, 0, 0);
+        if (r < 0) { modd_log_int("hub: set cfg fail r=", r); return r; }
+        usb_settle_ms(50);
+        usb_hub_parse_msc(addr, parent_hub, parent_port,
+                          ddev.idVendor, ddev.idProduct);
+        if (!udisk_is_active())
+            modd_log_int("hub: MSC recorded (disk off) addr=", addr);
 #else
         modd_log_int("hub: MSC skipped addr=", addr);
 #endif
@@ -797,9 +795,19 @@ hub_enumerate_ports:
              * HUB_ADDR_RETRY_MS on a retry */
             usb_settle_ms(attempt ? HUB_ADDR_RETRY_MS : 20);
 
-            /* SET_ADDRESS at default addr 0: hub repeats to the just-reset port */
+            /* Prime EP0: some devices (Realtek composite audio) need a
+             * GET_DESCRIPTOR at address 0 before SET_ADDRESS will work.
+             * Windows does this unconditionally ("double-reset" sequence). */
             usb_host_sie_wr(SIE_FADDR, 0);
             usb_settle_ms(10);
+            {
+                usb_device_desc_t probe;
+                uhost.ep0_mps = 64;
+                (void)usb_control_msg(USB_DIR_IN, USB_REQ_GET_DESCRIPTOR,
+                                      (USB_DT_DEVICE << 8), 0,
+                                      (uint8_t *)&probe, 8);
+                usb_settle_ms(20);
+            }
             r = usb_control_msg(USB_DIR_OUT, USB_REQ_SET_ADDRESS, new_addr, 0, 0, 0);
             if (r < 0) {
                 modd_log_int("hub: SET_ADDRESS fail r=", r);

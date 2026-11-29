@@ -79,6 +79,23 @@ config USB_AUDIO_HOST_96K_24
     help
       576 bytes/frame, near the Full-Speed ISO limit (1023).
 
+config USB_DAC_MUTE_SPEAKER
+    bool "Mute built-in speaker when USB DAC is streaming"
+    depends on USB_AUDIO_HOST
+    default y
+    help
+      Zero the I2S output buffer while the USB DAC is actively streaming.
+      Audio goes only to the external DAC; the built-in codec is silent.
+
+config USB_DAC_MUTE_CODEC
+    bool "Power down codec when USB DAC is streaming"
+    depends on USB_DAC_MUTE_SPEAKER
+    default n
+    help
+      Pull the codec control line (PC6) low when the DAC starts streaming
+      and re-enable it when the DAC stops. Eliminates analog noise from
+      the codec output stage. Adds a brief click on transitions.
+
 config EDITOR
     bool "SysEx web editor protocol"
     depends on USB

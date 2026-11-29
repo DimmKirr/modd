@@ -98,6 +98,7 @@ static err_t ecm_linkoutput(struct netif *nif, struct pbuf *p)
     if (len < 14u || !ecm_up) return ERR_IF;
     /* an unplugged adapter would hold each frame for the transfer timeout */
     if (otg.mode != OTG_HOST || uhost.state == UHOST_DISCONNECTED) return ERR_IF;
+    usb_sie_acquire();
     ecm_select();
     {
         uint32_t t0 = fm1_ms, dt;
@@ -107,9 +108,11 @@ static err_t ecm_linkoutput(struct netif *nif, struct pbuf *p)
         if (dt > ecm_tx_wait_max_ms) ecm_tx_wait_max_ms = dt;
         if (r < 0) {
             ecm_tx_fails++;
+            usb_sie_release();
             return ERR_IF;
         }
     }
+    usb_sie_release();
     ecm_tx_frames++;
     return ERR_OK;
 }
@@ -220,6 +223,7 @@ static void ecm_notify_poll(void)
     if (!ecm_notify_on || fm1_ms < ecm_notify_next) return;
     ecm_notify_next = fm1_ms + ECM_NOTIFY_POLL_MS;
 
+    usb_sie_acquire();
     ecm_select();
     usb_host_sie_wr(SIE_INDEX, ECM_NOTIFY_HOST_EP);
     if (!ecm_notify_armed) {
@@ -227,6 +231,7 @@ static void ecm_notify_poll(void)
         usb_host_sie_wr(SIE_RXTYPE, (uint32_t)(0x30u | usb_ecm_cand.notify_ep));
         usb_host_sie_wr(SIE_RXCSR1, 0x20u);
         ecm_notify_armed = 1;
+        usb_sie_release();
         return;
     }
     csr = usb_host_sie_rd(SIE_RXCSR1);
@@ -234,6 +239,7 @@ static void ecm_notify_poll(void)
         usb_host_sie_wr(SIE_RXCSR1, 0);
         ecm_notify_armed = 0;
         cdc_notify_reset(&ecm_notify);
+        usb_sie_release();
         if (ecm_notify_errs < 3)
             modd_log_int("ecm: notify err csr=", (int32_t)csr);
         if (++ecm_notify_errs >= ECM_NOTIFY_ERR_MAX) {
@@ -245,6 +251,7 @@ static void ecm_notify_poll(void)
     if (!(csr & 0x01u)) {
         if (!(csr & 0x20u))
             usb_host_sie_wr(SIE_RXCSR1, 0x20u);
+        usb_sie_release();
         return;
     }
     n = usb_host_sie_rd(SIE_RXCOUNT1) | (usb_host_sie_rd(SIE_RXCOUNT2) << 8);
@@ -256,6 +263,7 @@ static void ecm_notify_poll(void)
     }
     usb_host_sie_wr(SIE_RXCSR1, 0x10u);
     ecm_notify_armed = 0;
+    usb_sie_release();
 }
 
 /* ---- bring-up, called from hub discovery ---- */
@@ -389,6 +397,11 @@ static void ecm_rx_deliver(void)
 static void ecm_rx_poll(void)
 {
     uint32_t csr, n;
+    if (http_state.dl_disarm_ecm) {
+        http_state.dl_disarm_ecm = 0;
+        ecm_rx_armed = 0;
+    }
+    usb_sie_acquire();
     ecm_select();
     usb_host_sie_wr(SIE_INDEX, ECM_HOST_EP);
     if (!ecm_rx_armed) {
@@ -396,6 +409,7 @@ static void ecm_rx_poll(void)
         usb_host_sie_wr(SIE_RXTYPE, (uint32_t)(0x20u | usb_ecm_cand.ep_in));
         usb_host_sie_wr(SIE_RXCSR1, 0x20u);
         ecm_rx_armed = 1;
+        usb_sie_release();
         return;
     }
     csr = usb_host_sie_rd(SIE_RXCSR1);
@@ -404,18 +418,19 @@ static void ecm_rx_poll(void)
         ecm_rx_armed = 0;
         ecm_rx_len = 0;
         ecm_rx_stalls++;
+        usb_sie_release();
         return;
     }
     if (csr & 0x0Cu) {
         usb_host_sie_wr(SIE_RXCSR1, 0x20u);
         ecm_rx_errors++;
+        usb_sie_release();
         return;
     }
     if (!(csr & 0x01u)) {
-        /* ReqPkt is normally still set: a NAK leaves it there.  It only
-         * drops without data when the device goes away. */
         if (!(csr & 0x20u))
             usb_host_sie_wr(SIE_RXCSR1, 0x20u);
+        usb_sie_release();
         return;
     }
     n = usb_host_sie_rd(SIE_RXCOUNT1) | (usb_host_sie_rd(SIE_RXCOUNT2) << 8);
@@ -427,18 +442,14 @@ static void ecm_rx_poll(void)
     }
     usb_host_sie_wr(SIE_RXCSR1, 0x10u);
     if (n == usb_ecm_cand.max_packet) {
-        /* More packets coming for this frame — re-arm immediately so
-         * the IN is pending while we wait for the next piece. */
         usb_host_sie_wr(SIE_RXCSR1, 0x20u);
         ecm_rx_armed = 1;
+        usb_sie_release();
         return;
     }
-    /* Frame complete.  Re-arm the IN before delivering to lwIP so the
-     * next frame's transfer is already in flight during IP processing
-     * (and during any synchronous TCP output the callback triggers). */
-    usb_host_sie_wr(SIE_RXCSR1, 0x20u);
-    ecm_rx_armed = 1;
+    usb_sie_release();
     ecm_rx_deliver();
+    ecm_rx_armed = 0;
 }
 
 static void ecm_poll(void)

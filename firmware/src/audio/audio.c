@@ -79,6 +79,13 @@ void fm1_alnk0_irq(void)
 #endif
 #ifdef CONFIG_USB_AUDIO_HOST
         usb_audio_host_feed(o, HALF_FRAMES);
+#ifdef CONFIG_USB_DAC_MUTE_SPEAKER
+        if (uac_streaming) {
+            uint32_t k;
+            for (k = 0; k < 2u * HALF_FRAMES; k++)
+                o[k] = 0;
+        }
+#endif
 #endif
         fm1_audio_ack_half();
     }

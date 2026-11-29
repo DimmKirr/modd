@@ -33,6 +33,7 @@ static int usb_host_csr0_wait(uint32_t want_set, uint32_t want_clr)
         }
         if ((v & want_set) == want_set && !(v & want_clr))
             return (int)v;
+        fm1_wdt_feed();
         fm1_delay_ms(1);
     }
     return -3;

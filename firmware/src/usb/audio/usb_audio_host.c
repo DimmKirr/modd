@@ -42,6 +42,7 @@ static uint8_t uac_dma_tx[UAC_RING_MAX_PACKET] __attribute__((aligned(4), sectio
 static uint8_t uac_wanted;
 static uint8_t uac_cfg_value;
 static uint8_t uac_test_mode;
+static volatile uint8_t uac_streaming;  /* 1 while ISO OUT is active */
 
 /* ---- Helpers ---- */
 
@@ -274,6 +275,10 @@ static int usb_audio_host_attach(void)
     uac_frac_accum = 0;
 
     uhost.state = UHOST_UAC_READY;
+    uac_streaming = 1;
+#ifdef CONFIG_USB_DAC_MUTE_CODEC
+    fm1_audio_mute();
+#endif
     modd_log("uac: attached");
     toast_status("USB DAC on");
     return 0;
@@ -284,6 +289,10 @@ static int usb_audio_host_attach(void)
 static void usb_audio_host_detach(void)
 {
     if (uhost.state != UHOST_UAC_READY) return;
+    uac_streaming = 0;
+#ifdef CONFIG_USB_DAC_MUTE_CODEC
+    fm1_audio_unmute();
+#endif
     uac_ring_wr = 0;
     uac_ring_rd = 0;
     uac_src_phase = 0;
@@ -305,7 +314,7 @@ static void usb_audio_host_init(void)
     uac_src_phase = 0;
     uac_src_prev[0] = 0;
     uac_src_prev[1] = 0;
-    uac_wanted = sys_settings.usb_dac_mode > 0;
+    uac_wanted = sys_settings.usb_audio_on;
 }
 
 /* ---- ISR feed hook ---- */
@@ -396,7 +405,7 @@ static void usb_audio_host_feed(const int32_t *o, uint32_t frames)
 static void usb_audio_host_poll(void)
 {
     if (uac_test_mode) return;
-    uac_wanted = sys_settings.usb_dac_mode > 0;
+    uac_wanted = sys_settings.usb_audio_on;
     if (uhost.state == UHOST_UAC_READY && !uac_wanted) {
         usb_audio_host_detach();
         return;

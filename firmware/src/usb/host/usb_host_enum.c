@@ -101,8 +101,15 @@ static int usb_host_enumerate(void)
     usb_host_log_hex8("usb: con0=", (FM1_USB_CON0 >> 16) & 0xFF);
     usb_host_log_hex8("usb: io0=", (FM1_USB_IO_CON0 >> 4) & 0xF);
 
-    r = usb_control_msg(USB_DIR_IN, USB_REQ_GET_DESCRIPTOR,
-                        (USB_DT_DEVICE << 8), 0, (uint8_t *)&dev, 8);
+    {
+        uint32_t try;
+        r = -1;
+        for (try = 0; try < 3 && r < 0; try++) {
+            if (try) usb_settle_ms(50);
+            r = usb_control_msg(USB_DIR_IN, USB_REQ_GET_DESCRIPTOR,
+                                (USB_DT_DEVICE << 8), 0, (uint8_t *)&dev, 8);
+        }
+    }
     if (r < 0) {
         usb_host_log_hex8("usb: setup fail csr=",
                           usb_host_sie_rd(SIE_CSR0));
