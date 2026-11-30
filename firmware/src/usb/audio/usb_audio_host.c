@@ -12,7 +12,14 @@
 #define UAC_DT_CS_ENDPOINT      0x25
 #define UAC_AS_FORMAT_TYPE      0x02
 #define UAC_SET_CUR             0x01
+#define UAC_GET_CUR             0x81
+#define UAC_GET_MIN             0x82
+#define UAC_GET_MAX             0x83
 #define UAC_SAMPLING_FREQ_CTL   0x01
+#define UAC_AC_HEADER           0x01
+#define UAC_AC_FEATURE_UNIT     0x06
+#define UAC_FU_MUTE_CTL         0x01
+#define UAC_FU_VOLUME_CTL       0x02
 
 /* ---- Ring buffer ---- */
 #define UAC_RING_MAX_PACKET  1024
@@ -26,6 +33,7 @@ static uint8_t uac_ring[UAC_RING_FRAMES * UAC_RING_MAX_PACKET] __attribute__((se
 #define UAC_RING_SIZE        (UAC_RING_FRAMES * UAC_RING_MAX_PACKET)
 static volatile uint32_t uac_ring_wr, uac_ring_rd;
 static volatile uint8_t uac_ring_frozen;   /* set by /api/usb/audio/ring: feed stops writing */
+static volatile int32_t uac_feed_peak;     /* peak |sample| seen by feed since last log */
 static uint32_t uac_frame_bytes;
 
 /* 44.1 kHz fractional accumulator: 44.1 samples/frame = 44 + 0.1,
@@ -43,6 +51,11 @@ static uint8_t uac_wanted;
 static uint8_t uac_cfg_value;
 static uint8_t uac_test_mode;
 static volatile uint8_t uac_streaming;  /* 1 while ISO OUT is active */
+
+static uint8_t uac_fu_id;       /* Feature Unit ID for mute/volume (0 = none found) */
+static uint8_t uac_fu_has_mute; /* FU supports mute control */
+static uint8_t uac_fu_has_vol;  /* FU supports volume control */
+static uint8_t uac_ac_iface;    /* AudioControl interface number */
 
 /* ---- Helpers ---- */
 
@@ -115,6 +128,10 @@ static int usb_audio_host_parse_config(uint8_t addr,
     uint32_t pos = cfg->bLength;
     uint8_t ac_found = 0;
     uint8_t in_as = 0, as_iface = 0, as_alt = 0;
+    uac_fu_id = 0;
+    uac_fu_has_mute = 0;
+    uac_fu_has_vol = 0;
+    uac_ac_iface = 0;
     uint8_t iso_ep = 0;
     uint16_t iso_maxp = 0;
 
@@ -139,6 +156,7 @@ static int usb_audio_host_parse_config(uint8_t addr,
             if (ifc->bInterfaceClass == USB_CLASS_AUDIO) {
                 if (ifc->bInterfaceSubClass == UAC_SUBCLASS_CONTROL) {
                     ac_found = 1;
+                    uac_ac_iface = ifc->bInterfaceNumber;
                 } else if (ifc->bInterfaceSubClass == UAC_SUBCLASS_STREAMING &&
                            ifc->bAlternateSetting >= 1) {
                     in_as = 1;
@@ -154,6 +172,21 @@ static int usb_audio_host_parse_config(uint8_t addr,
                 }
             } else {
                 in_as = 0;
+            }
+        }
+
+        if (ac_found && !in_as && dtype == UAC_DT_CS_INTERFACE && dlen >= 7) {
+            uint8_t subtype = usb_enum_buf[pos + 2];
+            if (subtype == UAC_AC_FEATURE_UNIT && dlen >= 8) {
+                uint8_t fu_id = usb_enum_buf[pos + 3];
+                uint8_t bma0 = usb_enum_buf[pos + 6];
+                if (!uac_fu_id) {
+                    uac_fu_id = fu_id;
+                    uac_fu_has_mute = (bma0 & 0x01) ? 1 : 0;
+                    uac_fu_has_vol = (bma0 & 0x02) ? 1 : 0;
+                    modd_log_int("uac: FU id=", fu_id);
+                    usb_host_log_hex8("uac: FU ctl=", bma0);
+                }
             }
         }
 
@@ -259,6 +292,28 @@ static int usb_audio_host_attach(void)
         /* Some DACs ignore SET_CUR freq; not fatal */
     }
 
+    /* Unmute and set volume on the Feature Unit (AudioControl interface) */
+    if (uac_fu_id) {
+        uint16_t fu_windex = (uint16_t)((uac_fu_id << 8) | uac_ac_iface);
+        if (uac_fu_has_mute) {
+            uint8_t mute = 0;
+            r = usb_control_msg(0x21, UAC_SET_CUR,
+                                (UAC_FU_MUTE_CTL << 8), fu_windex, &mute, 1);
+            modd_log_int("uac: unmute r=", r);
+        }
+        if (uac_fu_has_vol) {
+            uint8_t vol_max[2];
+            r = usb_control_msg(0xA1, UAC_GET_MAX,
+                                (UAC_FU_VOLUME_CTL << 8), fu_windex, vol_max, 2);
+            if (r >= 0) {
+                modd_log_int("uac: vol max=", (int16_t)(vol_max[0] | (vol_max[1] << 8)));
+                r = usb_control_msg(0x21, UAC_SET_CUR,
+                                    (UAC_FU_VOLUME_CTL << 8), fu_windex, vol_max, 2);
+                modd_log_int("uac: vol set r=", r);
+            }
+        }
+    }
+
     /* Configure SIE EP3 for isochronous TX */
     fm1_usb_ep_txbuf(USB_AUDIO_HOST_EP, uac_dma_tx);
     usb_host_sie_wr(SIE_INDEX, USB_AUDIO_HOST_EP);
@@ -288,7 +343,7 @@ static int usb_audio_host_attach(void)
 
 static void usb_audio_host_detach(void)
 {
-    if (uhost.state != UHOST_UAC_READY) return;
+    if (!uac_streaming && uhost.state != UHOST_UAC_READY) return;
     uac_streaming = 0;
 #ifdef CONFIG_USB_DAC_MUTE_CODEC
     fm1_audio_unmute();
@@ -299,7 +354,8 @@ static void usb_audio_host_detach(void)
     uac_src_prev[0] = 0;
     uac_src_prev[1] = 0;
     uhost.uac_ep_out = 0;
-    uhost.state = UHOST_ENUMERATED;
+    if (uhost.state == UHOST_UAC_READY)
+        uhost.state = UHOST_ENUMERATED;
     modd_log("uac: detached");
     toast_status("USB DAC off");
 }
@@ -398,6 +454,17 @@ static void usb_audio_host_feed(const int32_t *o, uint32_t frames)
         uac_src_prev[1] = o[2u * (frames - 1u) + 1u];
         uac_src_phase -= end;
     }
+    /* Track peak for periodic diagnostic (ISR context, single writer) */
+    {
+        int32_t pk = uac_feed_peak;
+        for (i = 0; i < frames; i++) {
+            int32_t al = o[2u * i];  if (al < 0) al = -al;
+            int32_t ar = o[2u * i + 1]; if (ar < 0) ar = -ar;
+            if (al > pk) pk = al;
+            if (ar > pk) pk = ar;
+        }
+        uac_feed_peak = pk;
+    }
     uac_ring_wr = wr;
 }
 
@@ -411,6 +478,7 @@ static void usb_audio_host_poll(void)
     if (uac_test_mode) return;
     uac_wanted = sys_settings.usb_audio_on;
     if (uhost.state == UHOST_UAC_READY && !uac_wanted) {
+        modd_log("uac: detach: setting off");
         usb_audio_host_detach();
         return;
     }
@@ -425,6 +493,8 @@ static void usb_audio_host_poll(void)
             modd_log_int("uac: iso err ", (int32_t)uac_iso_errors);
         modd_log_int("uac: ring wr=", (int32_t)uac_ring_wr);
         modd_log_int("uac: ring rd=", (int32_t)uac_ring_rd);
+        modd_log_int("uac: feed_peak=", uac_feed_peak);
+        uac_feed_peak = 0;
     }
 
     uint32_t wr = uac_ring_wr;
@@ -455,6 +525,26 @@ static void usb_audio_host_poll(void)
     uint32_t i;
     for (i = 0; i < send_bytes; i++)
         uac_dma_tx[i] = uac_ring[(rd + i) & (UAC_RING_SIZE - 1)];
+
+    /* One-shot diagnostic: verify data content */
+    if (uac_frames_sent > 100 && uac_frames_sent < 110) {
+        int32_t peak = 0;
+        uint32_t j;
+        for (j = 0; j < send_bytes; j++) {
+            int32_t v = (int32_t)(int8_t)uac_dma_tx[j];
+            if (v < 0) v = -v;
+            if (v > peak) peak = v;
+        }
+        modd_log_int("uac: peak=", peak);
+        usb_host_log_hex8("uac: b0=", uac_dma_tx[0]);
+        usb_host_log_hex8("uac: b1=", uac_dma_tx[1]);
+        usb_host_log_hex8("uac: b2=", uac_dma_tx[2]);
+        usb_host_log_hex8("uac: b3=", uac_dma_tx[3]);
+        usb_host_log_hex8("uac: b4=", uac_dma_tx[4]);
+        usb_host_log_hex8("uac: b5=", uac_dma_tx[5]);
+        modd_log_int("uac: bytes=", (int32_t)send_bytes);
+        modd_log_int("uac: faddr=", (int32_t)usb_host_sie_rd(SIE_FADDR));
+    }
 
     int r = usb_iso_out(USB_AUDIO_HOST_EP, uac_dma_tx, uhost.uac_max_packet,
                 uhost.uac_ep_out, uac_dma_tx, send_bytes);

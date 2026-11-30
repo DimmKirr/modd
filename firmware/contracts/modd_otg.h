@@ -8,6 +8,14 @@
 #define MODD_OTG_H
 #include <stdint.h>
 
+#ifdef CONFIG_DEBUG_OTG_LOG
+#define otg_log(s)        modd_log(s)
+#define otg_log_int(s, v) modd_log_int(s, v)
+#else
+#define otg_log(s)        ((void)0)
+#define otg_log_int(s, v) ((void)0)
+#endif
+
 #define OTG_DEVICE  0
 #define OTG_HOST    1
 
@@ -86,7 +94,7 @@ static void otg_switch_to_host(void)
     usb_detach();
     usb_settle_ms(OTG_SETTLE_MS);
     usb_host_init(ep0buf);
-    modd_log("OTG: -> host");
+    otg_log("OTG: -> host");
     otg.mode = OTG_HOST;
     otg.debounce_ms = 0;
     otg.idle_ms = 0;
@@ -109,7 +117,7 @@ static void otg_switch_to_device(void)
     usb.config = 0;
     usb.frame_same = 0;
     usb.resets = 0;
-    modd_log("OTG: -> device");
+    otg_log("OTG: -> device");
     otg.mode = OTG_DEVICE;
     otg.debounce_ms = 0;
     otg.idle_ms = 0;
@@ -121,9 +129,9 @@ static void otg_poll(uint32_t now_ms)
     if (vb != otg.vbus_last) {
         otg.vbus_last = vb;
         if (vb) {
-            modd_log("OTG: VBUS on");
+            otg_log("OTG: VBUS on");
         } else {
-            modd_log("OTG: VBUS off");
+            otg_log("OTG: VBUS off");
         }
     }
 
@@ -144,7 +152,7 @@ static void otg_poll(uint32_t now_ms)
                 if (otg.vbus_nohost_ms == 0) {
                     otg.vbus_nohost_ms = now_ms ? now_ms : 1;
                 } else if (now_ms - otg.vbus_nohost_ms >= OTG_VBUS_NOHOST_MS) {
-                    modd_log("OTG: VBUS but no host activity, forcing host");
+                    otg_log("OTG: VBUS but no host activity, forcing host");
                     should_switch = 1;
                     goto otg_check_switch;
                 }
@@ -187,21 +195,21 @@ otg_check_switch:
             if (otg.debounce_ms == 0) {
                 otg.debounce_ms = now_ms;
                 if (usb.config)
-                    modd_log("OTG: frames frozen, debouncing");
+                    otg_log("OTG: frames frozen, debouncing");
                 else
-                    modd_log("OTG: no host, debouncing");
+                    otg_log("OTG: no host, debouncing");
             } else if (now_ms - otg.debounce_ms >= OTG_DEVICE_DEBOUNCE_MS)
                 otg_switch_to_host();
         } else {
             if (otg.debounce_ms != 0)
-                modd_log("OTG: debounce cancelled");
+                otg_log("OTG: debounce cancelled");
             otg.debounce_ms = 0;
             otg.cooldown_until = 0;
         }
     } else if (otg.mode == OTG_HOST) {
 #if defined(CONFIG_UDISK) || defined(CONFIG_USB_NET)
         if (!OTG_HOST_WANTED()) {
-            modd_log("OTG: host not wanted, -> device");
+            otg_log("OTG: host not wanted, -> device");
             otg_switch_to_device();
             return;
         }
@@ -213,17 +221,17 @@ otg_check_switch:
             if (otg.idle_ms == 0) {
                 otg.idle_ms = now_ms;
                 if (failed)
-                    modd_log("OTG: host enum failed, waiting");
+                    otg_log("OTG: host enum failed, waiting");
                 else
-                    modd_log("OTG: no device found");
+                    otg_log("OTG: no device found");
             } else if (now_ms - otg.idle_ms >= OTG_HOST_REMOVAL_MS) {
-                modd_log_int("OTG: cooldown ms", OTG_HOST_COOLDOWN_MS);
+                otg_log_int("OTG: cooldown ms", OTG_HOST_COOLDOWN_MS);
                 otg.cooldown_until = now_ms + OTG_HOST_COOLDOWN_MS;
                 otg_switch_to_device();
             }
         } else {
             if (otg.idle_ms != 0)
-                modd_log("OTG: device reconnected");
+                otg_log("OTG: device reconnected");
             otg.idle_ms = 0;
         }
     }

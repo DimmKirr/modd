@@ -222,6 +222,12 @@ static int usb_host_enumerate(void)
                 modd_log("usb: hub device ready");
                 return 0;
             }
+#ifdef CONFIG_USB_AUDIO_HOST
+            if (uhost.state == UHOST_UAC_READY) {
+                modd_log("usb: hub UAC ready");
+                return 0;
+            }
+#endif
             return -6;
         }
 #ifdef CONFIG_USB_NET

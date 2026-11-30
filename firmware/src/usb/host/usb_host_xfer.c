@@ -128,7 +128,22 @@ static int usb_control_msg(uint8_t bmReq, uint8_t bReq, uint16_t wValue,
         usb_host_sie_wr(SIE_CSR0, CSR0H_StatusPkt | CSR0H_TxPktRdy);
         r = usb_host_csr0_wait(0, CSR0H_TxPktRdy);
     } else {
-        /* Status IN (zero-length IN after no-data or OUT data) */
+        /* DATA OUT stage: load payload into the EP0 FIFO, send with
+         * TxPktRdy only (no SetupPkt — that would emit another SETUP
+         * token instead of a DATA packet). */
+        if (wLength && data) {
+            stage = 1;
+            uint32_t to_send = wLength;
+            if (to_send > 64u) to_send = 64u;
+            uint32_t k;
+            for (k = 0; k < to_send; k++)
+                ep0buf[k] = data[k];
+            fm1_usb_ep0_send(ep0buf, to_send);
+            usb_host_sie_wr(SIE_CSR0, CSR0H_TxPktRdy);
+            r = usb_host_csr0_wait(0, CSR0H_TxPktRdy);
+            if (r < 0) goto fail;
+        }
+        /* Status IN (zero-length IN after OUT-data or no-data setup) */
         stage = 2;
         usb_host_sie_wr(SIE_CSR0, CSR0H_StatusPkt | CSR0H_ReqPkt);
         r = usb_host_csr0_wait(CSR0H_RxPktRdy, 0);
