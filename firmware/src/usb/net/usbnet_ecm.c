@@ -468,6 +468,7 @@ static void ecm_poll(void)
         ecm_stats_next = fm1_ms + 10000u;
         if (ecm_rx_frames | ecm_tx_frames | ecm_rx_drops |
             ecm_rx_stalls | ecm_rx_errors) {
+#ifdef CONFIG_DEBUG_OTG_LOG
             modd_log_int("ecm: rx ", (int32_t)ecm_rx_frames);
             modd_log_int("ecm: tx ", (int32_t)ecm_tx_frames);
             if (ecm_rx_drops)
@@ -486,6 +487,7 @@ static void ecm_poll(void)
                 modd_log_int("ecm: loop gap max ms=", (int32_t)ecm_gap_max_ms);
             if (ecm_rx_frames && fm1_ms - ecm_rx_last_ms >= 5000u)
                 modd_log_int("ecm: rx idle ms=", (int32_t)(fm1_ms - ecm_rx_last_ms));
+#endif
             ecm_tx_wait_max_ms = 0;
             ecm_gap_max_ms = 0;
         }

@@ -1074,7 +1074,9 @@ static void wifi_rf_set_channel(uint8_t channel)
     if (channel < 1 || channel > 14)
         return;
 
+#ifdef CONFIG_DEBUG_WIFI_TX_LOG
     modd_log_int("wifi: rf ch=", channel);
+#endif
     wifi_rf_stat.channel = channel;
 
     /* The vendor's entire per-channel RF step [SPECSHEET §4.2.1 C1, §4.2

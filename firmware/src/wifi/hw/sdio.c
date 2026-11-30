@@ -973,8 +973,10 @@ static int wifi_sdio_tx(const uint8_t *frame, uint32_t len)
     for (; i < len + 6u; i++)                          /* 2 + 4 trailing bytes */
         wifi_tx_buf[WIFI_TX_HDR + sizeof(struct wifi_txwi) + i] = 0;
 
+#ifdef CONFIG_DEBUG_WIFI_TX_LOG
     if (tx_dbg < 3u)
         modd_log_int("wifi: tx len=", (int32_t)len);
+#endif
 
     /* TX readiness gate [SPECSHEET §7.11.5, M:s]: queue-2 pages (TXRXQ_PCNT
      * byte 2) below the limit (PBF_MAX_PCNT byte 1) with room for the MPDU,

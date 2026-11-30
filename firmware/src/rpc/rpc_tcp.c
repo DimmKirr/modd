@@ -60,7 +60,7 @@ static err_t rpc_tcp_accept_cb(void *arg, struct tcp_pcb *newpcb, err_t err)
         tcp_abort(newpcb);
         return ERR_ABRT;
     }
-    modd_log("rpc: accept ok");
+    /* rpc accept/reset are too frequent for the log ring */
     rpc_conn_pcb = newpcb;
     rpc_rx_head = rpc_rx_tail = 0;
     tcp_arg(newpcb, 0);

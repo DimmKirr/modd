@@ -15,7 +15,7 @@ static uint8_t rpc_active;
 
 static void rpc_reset_session(void)
 {
-    modd_log("rpc: session reset");
+    /* rpc accept/reset are too frequent for the log ring */
     ws_init();
 }
 

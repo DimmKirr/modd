@@ -64,6 +64,22 @@ config DEBUG_FRAMEBUFFER
       GET /api/screenshot serves it as raw RGB565 (base64).
       Only enable in emulator builds where RAM is not constrained.
 
+config DEBUG_OTG_LOG
+    bool "OTG state machine logging"
+    default y if DEBUG
+    depends on DEBUG_LOG
+    help
+      Log every OTG mode switch, debounce, cooldown and device-found
+      event. Disable to keep the log ring free for network debugging.
+
+config DEBUG_WIFI_TX_LOG
+    bool "WiFi TX frame logging"
+    default y if DEBUG
+    depends on DEBUG_LOG && WIFI
+    help
+      Log the first few WiFi TX frame lengths. Disable to reduce
+      log noise when debugging network/TLS.
+
 config MIRROR
     bool "LCD mirror over WebSocket"
     default n

@@ -146,14 +146,12 @@ static void yield(void)
     sched_task_t *ct = &sched.tasks[cur];
     sched_task_t *nt;
 
-#ifdef CONFIG_DEBUG
+#ifdef CONFIG_DEBUG_OTG_LOG
     {
         uint32_t held = fm1_ms - sched_run_since_ms;
         if (sched_run_since_ms && held >= SCHED_HOG_MS &&
             sched_hog_logs < SCHED_HOG_LOG_MAX) {
             sched_hog_logs++;
-            /* the WiFi task exists only when WiFi is on, so give the count:
-             * UI is the last task, services the one before it */
             modd_log_int("sched: hog task=", (int32_t)cur);
             modd_log_int("sched: hog of tasks=", (int32_t)sched.count);
             modd_log_int("sched: hog ms=", (int32_t)held);
@@ -236,7 +234,7 @@ static void sched_run(void)
 
 static void sched_log_stats(void)
 {
-#ifdef CONFIG_DEBUG
+#ifdef CONFIG_DEBUG_OTG_LOG
     uint32_t i;
     modd_log_int("sched: cur=", (int32_t)sched.current);
     for (i = 0; i < sched.count; i++) {
