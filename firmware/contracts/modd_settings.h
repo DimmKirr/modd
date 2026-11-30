@@ -58,6 +58,10 @@ typedef struct {
     uint8_t home_view;     /* 0 = engine knobs, 1 = per-track levels */
     uint8_t sel_mode;      /* 0=BPM, 1=PAGE, 2=MODW, 3=VEL (default: BPM) */
 #endif
+#ifdef CONFIG_WIFI
+    char    wifi_ssid[33]; /* runtime SSID (max 32 + NUL); empty = use CONFIG_WIFI_SSID */
+    char    wifi_pass[64]; /* runtime WPA2 password (max 63 + NUL) */
+#endif
     uint8_t _end;           /* always present so struct is never empty */
 } sys_settings_t;
 
@@ -108,6 +112,26 @@ static void sys_settings_defaults(void)
 #ifdef CONFIG_USB_NET
     sys_settings.usb_net_on = 0;
 #endif
+#ifdef CONFIG_WIFI
+    sys_settings.wifi_ssid[0] = '\0';
+    sys_settings.wifi_pass[0] = '\0';
+#ifdef CONFIG_WIFI_SSID
+    {
+        const char *s = CONFIG_WIFI_SSID;
+        uint32_t i = 0;
+        while (*s && i < 32u) sys_settings.wifi_ssid[i++] = *s++;
+        sys_settings.wifi_ssid[i] = '\0';
+    }
+#endif
+#ifdef CONFIG_WIFI_PASSWORD
+    {
+        const char *s = CONFIG_WIFI_PASSWORD;
+        uint32_t i = 0;
+        while (*s && i < 63u) sys_settings.wifi_pass[i++] = *s++;
+        sys_settings.wifi_pass[i] = '\0';
+    }
+#endif
+#endif
 #ifdef CONFIG_SYS_MENU_BLE
     sys_settings.ble_on = 1;     /* ON */
     sys_settings.ble_discoverable = 1; /* ON */
@@ -152,6 +176,10 @@ static void sys_settings_init(void)
 #endif
 #ifdef CONFIG_USB_AUDIO_HOST
     if (sys_settings.usb_audio_on > 1u) sys_settings.usb_audio_on = 1;
+#endif
+#ifdef CONFIG_WIFI
+    sys_settings.wifi_ssid[32] = '\0';
+    sys_settings.wifi_pass[63] = '\0';
 #endif
 #ifdef CONFIG_AUDIO_FELUCCA_STACK_INCLUDED
     if (sys_settings.bpm_lock > 1u) sys_settings.bpm_lock = 0;

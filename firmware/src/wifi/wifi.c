@@ -263,8 +263,14 @@ static void wifi_autoscan_poll(void)
 static void wifi_autojoin_poll(void)
 {
     uint32_t now = wifi_sta_now_ms();
-    if (wifi_sta.state != WIFI_STATE_IDLE || CONFIG_WIFI_SSID[0] == '\0')
-        return;
+    {
+        int has_ssid = CONFIG_WIFI_SSID[0] != '\0';
+#ifdef CONFIG_SYS_MENU_HARDWARE
+        if (sys_settings.wifi_ssid[0]) has_ssid = 1;
+#endif
+        if (wifi_sta.state != WIFI_STATE_IDLE || !has_ssid)
+            return;
+    }
     /* checked before the timer, so switching WiFi on scans straight away */
 #ifdef CONFIG_WIFI_IN_SHARED_POOL
     if (!wifi_active)
@@ -276,7 +282,9 @@ static void wifi_autojoin_poll(void)
     if ((int32_t)(now - wifi_scan_next_ms) < 0)
         return;
     wifi_scan_next_ms = now + 15000u;
+#ifdef CONFIG_DEBUG_WIFI_TX_LOG
     modd_log("wifi: scan to join");
+#endif
     wifi_scan(0);
 }
 #endif

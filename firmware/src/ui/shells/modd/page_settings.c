@@ -237,6 +237,115 @@ static void mota_leave(void)
 }
 #endif
 
+#if defined(CONFIG_SYS_MENU_HARDWARE) && defined(CONFIG_WIFI)
+/* ---------------------------------------------------- WIFI sub-page --- */
+static uint8_t mwifi_open;
+static uint8_t mwifi_field;             /* 0 = SSID, 1 = PASSWORD */
+
+static lv_obj_t *mwifi_ssid_lbl, *mwifi_pass_lbl;
+static lv_obj_t *mwifi_ssid_val, *mwifi_pass_val;
+static lv_obj_t *mwifi_ssid_row, *mwifi_pass_row;
+static lv_obj_t *mwifi_status_lbl;
+
+static void mwifi_show_field(void)
+{
+    char masked[8];
+    uint32_t plen = 0;
+    const char *p = sys_settings.wifi_pass;
+    while (*p++) plen++;
+
+    lvt_text(mwifi_ssid_val, sys_settings.wifi_ssid[0] ? sys_settings.wifi_ssid : "(none)");
+    if (plen > 0) {
+        uint32_t i, n = plen < 6u ? plen : 6u;
+        for (i = 0; i < n; i++) masked[i] = '*';
+        masked[n] = 0;
+        lvt_text(mwifi_pass_val, masked);
+    } else {
+        lvt_text(mwifi_pass_val, "(none)");
+    }
+    lv_obj_set_state(mwifi_ssid_row, LV_STATE_CHECKED, mwifi_field == 0);
+    lv_obj_set_state(mwifi_pass_row, LV_STATE_CHECKED, mwifi_field == 1);
+
+    {
+        int st = wifi_get_state();
+        const char *s = "IDLE";
+        if (st == WIFI_STATE_CONNECTED)  s = "CONNECTED";
+        else if (st == WIFI_STATE_WPA)   s = "AUTH";
+        else if (st == WIFI_STATE_ASSOC) s = "ASSOC";
+        else if (st == WIFI_STATE_SCANNING) s = "SCANNING";
+        else if (st == WIFI_STATE_OFF)   s = "OFF";
+        lvt_text(mwifi_status_lbl, s);
+        lvt_text_color(mwifi_status_lbl, st == WIFI_STATE_CONNECTED ? lvt_pal.primary : lvt_pal.dim);
+    }
+}
+
+static void mwifi_on_ssid_done(const char *buf, uint8_t confirmed)
+{
+    if (confirmed) {
+        uint32_t i = 0;
+        while (buf[i] && i < 32u) { sys_settings.wifi_ssid[i] = buf[i]; i++; }
+        sys_settings.wifi_ssid[i] = '\0';
+        sys_settings_dirty = 1;
+    }
+}
+
+static void mwifi_on_pass_done(const char *buf, uint8_t confirmed)
+{
+    if (confirmed) {
+        uint32_t i = 0;
+        while (buf[i] && i < 63u) { sys_settings.wifi_pass[i] = buf[i]; i++; }
+        sys_settings.wifi_pass[i] = '\0';
+        sys_settings_dirty = 1;
+    }
+}
+
+static void mwifi_enter(void)
+{
+    lv_obj_clean(lvt_set.list);
+    mwifi_field = 0;
+
+    /* SSID row */
+    mwifi_ssid_row = mset_row_new("SSID");
+    mwifi_ssid_val = lv_label_create(mwifi_ssid_row);
+    lv_label_set_text_static(mwifi_ssid_val, "");
+
+    /* PASSWORD row */
+    mwifi_pass_row = mset_row_new("PASSWORD");
+    mwifi_pass_val = lv_label_create(mwifi_pass_row);
+    lv_label_set_text_static(mwifi_pass_val, "");
+
+    /* separator + status */
+    lv_obj_set_style_margin_top(lvt_rule(lvt_set.list), 4, 0);
+    {
+        lv_obj_t *sr = mset_row_new("STATUS");
+        mwifi_status_lbl = lv_label_create(sr);
+        lv_label_set_text_static(mwifi_status_lbl, "");
+    }
+
+    mwifi_open = 1;
+    mwifi_show_field();
+}
+
+static void mwifi_leave(void)
+{
+    if (!mwifi_open) return;
+    mwifi_open = 0;
+}
+
+static void mwifi_reconnect(void)
+{
+    if (sys_settings.wifi_on && sys_settings.wifi_ssid[0]) {
+        wifi_disconnect();
+        wifi_connect(sys_settings.wifi_ssid, sys_settings.wifi_pass[0] ? sys_settings.wifi_pass : 0);
+    }
+}
+
+static int mwifi_is_wifi_item(const sys_menu_item_t *it)
+{
+    return it && it->get == sm_wifi_on_get;
+}
+#endif /* CONFIG_SYS_MENU_HARDWARE && CONFIG_WIFI */
+
 /* the tab's rows, made again when the tab changes */
 static void mset_build(void)
 {
@@ -246,6 +355,9 @@ static void mset_build(void)
 #endif
 #ifdef CONFIG_OTA_HTTP
     mota_leave();
+#endif
+#if defined(CONFIG_SYS_MENU_HARDWARE) && defined(CONFIG_WIFI)
+    mwifi_leave();
 #endif
     lv_obj_clean(lvt_set.list);
     lvt_set.nrows = 0;
@@ -303,6 +415,13 @@ static void mset_show(void)
         return;
     }
 #endif
+#if defined(CONFIG_SYS_MENU_HARDWARE) && defined(CONFIG_WIFI)
+    if (mwifi_open) {
+        mwifi_show_field();
+        lvt_footer("CANCEL", "", "EDIT");
+        return;
+    }
+#endif
     for (r = 0; r < lvt_set.nrows; r++) {
         const sys_menu_item_t *it = lvt_set.it[r];
         lv_obj_set_state(lvt_set.row[r], LV_STATE_CHECKED, r == mset.row);
@@ -326,7 +445,14 @@ static void mset_show(void)
     if (mset.tab == SMTAB_DISPLAY && mset.row == 0) {
         uint32_t n = UI_NPALETTES;
         lvt_footer(UI_PALETTES[(lvt_pal.idx + n - 1u) % n].name, "", UI_PALETTES[(lvt_pal.idx + 1u) % n].name);
-    } else if (fi && fi->n_values > 1u) {
+    }
+#if defined(CONFIG_SYS_MENU_HARDWARE) && defined(CONFIG_WIFI)
+    else if (fi && mwifi_is_wifi_item(fi)) {
+        uint32_t v = fi->get() % fi->n_values;
+        lvt_footer(fi->values[(v + fi->n_values - 1u) % fi->n_values], "", "WIFI >");
+    }
+#endif
+    else if (fi && fi->n_values > 1u) {
         uint32_t v = fi->get() % fi->n_values;
         lvt_footer(fi->values[(v + fi->n_values - 1u) % fi->n_values], "", fi->values[(v + 1u) % fi->n_values]);
     } else {
@@ -397,6 +523,13 @@ static int settings_algo(int32_t clicks)
     if (mota_open)
         return lvt_list_input(&mota_list, ENC_ALGO, clicks);
 #endif
+#if defined(CONFIG_SYS_MENU_HARDWARE) && defined(CONFIG_WIFI)
+    if (mwifi_open) {
+        mwifi_field = mwifi_field ? 0 : 1;
+        mwifi_show_field();
+        return 1;
+    }
+#endif
     if (r < 0) r = 0;
     if (n > 0 && r >= n) r = n - 1;
     mset_select((uint32_t)r);
@@ -433,8 +566,36 @@ static int settings_button(uint32_t id, uint32_t down)
         return 0;
     }
 #endif
+#if defined(CONFIG_SYS_MENU_HARDWARE) && defined(CONFIG_WIFI)
+    if (mwifi_open && (id == BTN_OCTUP || id == BTN_OCTDN)) {
+        if (!down) return 1;
+        if (id == BTN_OCTUP) {
+            if (mwifi_field == 0)
+                kbd_text_start("WIFI SSID", sys_settings.wifi_ssid, 32, 0, mwifi_on_ssid_done);
+            else
+                kbd_text_start("WIFI PASSWORD", sys_settings.wifi_pass, 63, 1, mwifi_on_pass_done);
+            return 1;
+        }
+        if (id == BTN_OCTDN) {
+            mwifi_reconnect();
+            mwifi_leave();
+            mset_build();
+            return 1;
+        }
+    }
+#endif
     if (!down) return 0;
     if (id == BTN_OCTUP) {
+        /* drill into the WIFI sub-page when on a WIFI item */
+#if defined(CONFIG_SYS_MENU_HARDWARE) && defined(CONFIG_WIFI)
+        {
+            const sys_menu_item_t *it = mset_item(mset.row);
+            if (mwifi_is_wifi_item(it)) {
+                mwifi_enter();
+                return 1;
+            }
+        }
+#endif
         mset_step_value(1);
         return 1;
     }
@@ -516,6 +677,9 @@ static void settings_leave(void)
 #endif
 #ifdef CONFIG_OTA_HTTP
     mota_leave();
+#endif
+#if defined(CONFIG_SYS_MENU_HARDWARE) && defined(CONFIG_WIFI)
+    mwifi_leave();
 #endif
 }
 

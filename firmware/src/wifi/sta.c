@@ -703,7 +703,9 @@ static void wifi_sta_deinit(void)
 static int wifi_sta_start_scan(void (*cb)(const char *ssid, int rssi, int channel))
 {
     if (wifi_sta.state != WIFI_STATE_IDLE) return -1;
+#ifdef CONFIG_DEBUG_WIFI_TX_LOG
     modd_log("wifi: scan start");
+#endif
 #ifdef CONFIG_WIFI_DEBUG_AUTOSCAN
     modd_log_hex("wifi: scan mac=", wifi_sta.our_mac, 6);
 #endif
@@ -749,7 +751,9 @@ static int wifi_sta_start_connect(const char *ssid, const char *password)
 
     idx = wifi_sta_find_ap(ssid);
     if (idx < 0) {
+#ifdef CONFIG_DEBUG_WIFI_TX_LOG
         modd_log("wifi: sta AP not found");
+#endif
         return -1;
     }
 
@@ -883,7 +887,9 @@ static void wifi_sta_poll(void)
 #endif
             wifi_sta.scan_ch++;
             if (wifi_sta.scan_ch > 13) {
+#ifdef CONFIG_DEBUG_WIFI_TX_LOG
                 modd_log_int("wifi: scan done n=", (int32_t)wifi_sta.nresults);
+#endif
 #ifdef CONFIG_WIFI_DEBUG_AUTOSCAN
                 modd_log_int("wifi: rx total=", (int32_t)wifi_sdio_state.rx_count);
 #endif
@@ -899,10 +905,27 @@ static void wifi_sta_poll(void)
                 wifi_sta_t19_test();
 #endif
 #if defined(CONFIG_WIFI_AUTOJOIN) && defined(CONFIG_WIFI_SSID)
-                if (CONFIG_WIFI_SSID[0] != '\0' && sys_settings.wifi_on) {
-                    modd_log("wifi: autojoin");
-                    wifi_sta_set_state(WIFI_STATE_IDLE);
-                    wifi_sta_start_connect(CONFIG_WIFI_SSID, CONFIG_WIFI_PASSWORD);
+                if (sys_settings.wifi_on) {
+                    const char *aj_ssid = 0, *aj_pass = 0;
+#ifdef CONFIG_SYS_MENU_HARDWARE
+                    if (sys_settings.wifi_ssid[0]) {
+                        aj_ssid = sys_settings.wifi_ssid;
+                        aj_pass = sys_settings.wifi_pass[0] ? sys_settings.wifi_pass : 0;
+                    } else
+#endif
+                    if (CONFIG_WIFI_SSID[0] != '\0') {
+                        aj_ssid = CONFIG_WIFI_SSID;
+                        aj_pass = CONFIG_WIFI_PASSWORD[0] ? CONFIG_WIFI_PASSWORD : 0;
+                    }
+                    if (aj_ssid) {
+#ifdef CONFIG_DEBUG_WIFI_TX_LOG
+                        modd_log("wifi: autojoin");
+#endif
+                        wifi_sta_set_state(WIFI_STATE_IDLE);
+                        wifi_sta_start_connect(aj_ssid, aj_pass);
+                    } else {
+                        wifi_sta_set_state(WIFI_STATE_IDLE);
+                    }
                 } else
 #endif
                 wifi_sta_set_state(WIFI_STATE_IDLE);
