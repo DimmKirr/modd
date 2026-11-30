@@ -156,24 +156,61 @@ Troubleshooting:
 - **Install hangs at "waiting for loader"**: the firmware did not enter
   update mode. Power-cycle and retry, or use UBOOT mode.
 
+### USB disk update (OCT- / OCT+)
+
+Flash from a `.fwsc` file on a USB flash drive. The updater runs from the
+OTA staging area in flash and presents a file browser on the LCD. Two
+modes, selected by which key is held at power-on:
+
+| Key | Mode | What it writes |
+|-----|------|---------------|
+| **OCT-** | Recovery + app | OTA staging area (0xE0000) **and** app area (0x4000–0x93000) |
+| **OCT+** | App only | App area only (0x4000–0x93000) |
+
+Use **OCT-** when installing modd for the first time from another firmware,
+or when a modd release ships a new updater. Use **OCT+** when switching
+between firmwares that share the same updater (e.g. flashing upstream
+Felucca while keeping the modd updater).
+
+Entering USB disk update:
+1. Copy the `.fwsc` file to a FAT32-formatted USB flash drive.
+2. Plug the USB flash drive into the FM-1's USB-A host port.
+3. Slide the power switch to **OFF**.
+4. Hold **OCT-** (recovery + app) or **OCT+** (app only).
+5. Slide the power switch to **ON** while holding the key.
+6. The LCD shows a file browser. Select the `.fwsc` file.
+
+The updater writes the selected firmware and reboots. OCT- shows
+"RECOVERY" and "DO NOT UNPLUG" while writing the OTA staging area, then
+proceeds to write the app. If recovery flashing fails, an error code is
+shown and the app is not written.
+
+**Bootstrap**: the first install of a modd updater must go through SysEx
+OTA (`task flash`) because the updater itself is what runs from the OTA
+staging area. After that, OCT- can self-update the recovery from a USB
+disk.
+
 ### UBOOT mode (`task flash:uboot`)
 
 Direct flash write via the ROM-stage USB bootloader. Bypasses the running
 firmware entirely: works even when the firmware is broken or MIDI does not
-enumerate.
+enumerate. UBOOT is also the automatic fallback when OCT- is held but no
+valid updater is staged in flash.
 
 ```sh
 task flash:uboot
 ```
 
-Entering UBOOT mode:
-1. Slide the power switch to **OFF**.
-2. Connect USB cable to the host (if not already connected).
-3. Hold **OCT-** only (do NOT hold OCT+; both buttons together is
-   the calibration gesture and will not trigger rescue).
-4. Slide the power switch to **ON** while holding OCT-.
-5. Keep holding for ~5 seconds until the host detects a new USB device
-   (VID `4C4A`, PID `8057`, product "WL80UBOOT1.00").
+Entering UBOOT mode manually:
+1. UBOOT mode cannot be entered directly via a key combo. It is reached
+   automatically when OCT- is held at boot and no valid updater exists in
+   the OTA staging area (0xE0000).
+2. To force UBOOT on a device that has a valid updater, use `task flash:uboot`
+   which sends the UBOOT SysEx command (`F0 22 24 35 7D F7`) to the
+   running firmware.
+
+The host sees a USB device with VID `4C4A`, PID `8057`,
+product "WL80UBOOT1.00".
 
 The script:
 1. Prompts for confirmation (skip with `--yes`).
@@ -195,20 +232,22 @@ Troubleshooting:
 - **"No backend available"**: libusb is not found. Install it or check that
   the nix store path is reachable.
 - **"Access denied"**: run with `sudo task flash:uboot` (macOS).
-- **Device not found**: ensure the FM-1 is in UBOOT mode (hold OCT-
-  only while sliding power on). Check `lsusb` or `system_profiler SPUSBDataType`
-  for VID `4C4A`.
+- **Device not found**: ensure the FM-1 is in UBOOT mode. Check `lsusb` or
+  `system_profiler SPUSBDataType` for VID `4C4A`.
 
 ### Choosing a method
 
-| | SysEx (`task flash`) | UBOOT (`task flash:uboot`) |
-|---|---|---|
-| Requires working firmware | Yes | No |
-| Requires MIDI enumeration | Yes | No |
-| Needs sudo (macOS) | No | Yes |
-| Speed | ~30 s | ~15 s (diff-based) |
-| Risk | Low (loader validates) | Low (header area untouched) |
-| Use when | Normal development | Firmware is broken, MIDI not working |
+| | SysEx (`task flash`) | UBOOT (`task flash:uboot`) | USB disk OCT- | USB disk OCT+ |
+|---|---|---|---|---|
+| Requires working firmware | Yes | No | No | No |
+| Requires MIDI enumeration | Yes | No | No | No |
+| Requires USB flash drive | No | No | Yes | Yes |
+| Needs host computer | Yes | Yes | No | No |
+| Needs sudo (macOS) | No | Yes | — | — |
+| Speed | ~30 s | ~15 s (diff-based) | ~10 s | ~10 s |
+| Risk | Low (loader validates) | Low (header area untouched) | Low | Low |
+| Writes recovery | Yes | No | Yes | No |
+| Use when | Normal development | Firmware broken, no MIDI | First install, updater upgrade | Switching firmwares |
 
 ### Flash endurance
 
@@ -257,6 +296,20 @@ client. Each can be disabled in Kconfig. When enabled, the link auto-starts at
 boot and stays up while any consumer needs it (`net_need.c`, `wifi/need.c`):
 the weather client, the LLM client and the Settings NET page each register
 interest, and the link is brought down only when no consumer remains.
+
+### HTTPS and TLS
+
+`CONFIG_TLS` enables the BearSSL TLS 1.2 layer under the HTTP client. OTA
+downloads and LLM requests use HTTPS by default; the weather client uses plain
+HTTP. BearSSL is vendored via vendir (`firmware/vendor/bearssl/`) and compiled
+into `libbearssl.a` by `build_bearssl()` in `tools/build/build.py`. The build
+uses the same archive-then-link pattern as LVGL: source files are compiled once,
+and the linker garbage-collects unreferenced symbols.
+
+Only one TLS session can be active at a time (~20.7 KB in `.pool_net`). The
+handshake takes ~560 ms with the open toolchain and ~15 s with JieLi (emulator
+measurements). See [docs/COMPONENTS.md](COMPONENTS.md#tls-bearssl) for the
+cipher suite, limitations and memory budget.
 
 ## Debugging
 

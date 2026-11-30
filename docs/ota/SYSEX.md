@@ -224,7 +224,11 @@ Used by the Felucca update installer to identify the device.
 |---|---------|
 | Command | `F0 22 24 35 7D F7` |
 
-Triggers entry into the UBOOT firmware update mode.
+Triggers entry into the UBOOT ROM-stage USB bootloader. This is the only
+programmatic way to enter UBOOT mode. The boot-time OCT- key hold enters
+the USB disk file browser (recovery + app flash) instead of UBOOT. UBOOT
+ROM mode is reached as a fallback only when no valid updater is staged in
+the OTA flash area.
 
 ### OTA upgrade (Melodee)
 
@@ -232,7 +236,10 @@ Triggers entry into the UBOOT firmware update mode.
 |---|---------|
 | Command | `F0 22 24 35 7F F7` |
 
-Triggers entry into the M-UPGRADE OTA update mode.
+Triggers the app-initiated M-UPGRADE OTA path: the running firmware reads
+the package over SysEx, stages the update loader, and reboots into it.
+At boot, OCT- and OCT+ enter the USB disk file browser directly without
+SysEx.
 
 ### DX7 SysEx
 

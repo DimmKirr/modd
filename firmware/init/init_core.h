@@ -287,15 +287,14 @@ static void init_decide(const init_view_t *v, init_crc_t *k, uint32_t key, uint3
             return;
         }
     }
-    r->decision = INIT_UBOOT;
-    if (r->prev)                                     /* the hand-over was tried and we are here again */
-        return;
     INIT_PLAIN_WINDOW();
     r->ld = init_boot_check(v->ldr);
-    if (r->ld != INIT_LD_OK)
+    if (r->ld != INIT_LD_OK) {
+        r->decision = INIT_UBOOT;
         return;
+    }
     r->decision = INIT_BOOT;
-    r->word = INIT_RSC_MAGIC | 1u;
+    r->word = INIT_RSC_MAGIC | (r->prev < 0xFFu ? r->prev + 1u : 0xFFu);
 }
 
 /* the mailbox's words 1 and 3 (hal/fm1_sys.h fm1_init_word; SysEx 73 DEBUG shows them). Detail: the marker's

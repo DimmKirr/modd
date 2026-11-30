@@ -5,8 +5,9 @@
  * off; SPI flash is a plain block device.
  *
  * Boot modes (the boot init's word at 0x01C7C000):
- *   INIT_REQ_BROWSE (0x42514552): OCT+ held — file browser
- *   anything else: auto-flash "UPDATE.FWSC" from the drive root
+ *   INIT_REQ_BROWSE (0x42514552): OCT+ held — file browser, app only
+ *   INIT_RSC_MAGIC  (0x525343xx): OCT- held — file browser, recovery + app
+ *   anything else: SysEx recovery (app-initiated M-UPGRADE step 2)
  *
  * Single compilation unit: every dependency is #included.  Does not reuse
  * firmware/src/ — the updater must fit in 40 KB (FLASH_OTA_LEN) and runs
@@ -670,6 +671,73 @@ static int ota_ufw(uint8_t *hdr, uint32_t *fl_off, uint32_t *fl_len,
     return (*fl_off && *fl_len) ? 0 : -3;
 }
 
+/* ---- recovery flash: extract ota.bin from .fwsc and write to OTA staging area ---- */
+static int boot_flash_recovery(void)
+{
+    uint8_t hdr[0x400];
+    uint32_t fl_off, fl_len, ota_off, ota_len;
+    int rc = ota_ufw(hdr, &fl_off, &fl_len, &ota_off, &ota_len);
+    if (rc)
+        return rc;
+    if (!ota_off || !ota_len)
+        return -60;
+
+    uint8_t ph[32];
+    if (ota_read(ota_off, ph, 32))
+        return -61;
+    uint32_t body_len = ota_rd32(ph + 8);
+    if (body_len < 32u || ota_len != body_len + 0x20u || body_len > FLASH_OTA_LEN - 32u)
+        return -62;
+
+    uint32_t s, off, took;
+    uint32_t n_sectors = (body_len + 32u + 0xFFFu) / 0x1000u;
+    for (s = 0; s < n_sectors; s++) {
+        if (fl_erase4k_ram(FLASH_OTA_LO + s * 0x1000u, &took))
+            return -63;
+        fm1_wdt_feed();
+        boot_led_refresh();
+    }
+
+    uint8_t buf[256];
+    for (off = 0; off < body_len; off += 256u) {
+        uint32_t chunk = body_len - off;
+        if (chunk > 256u) chunk = 256u;
+        if (ota_read(ota_off + 0x20u + off, buf, chunk))
+            return -64;
+        if (fl_prog_ram(FLASH_OTA_LO + 32u + off, buf, chunk, &took))
+            return -65;
+        fm1_wdt_feed();
+        boot_led_refresh();
+    }
+
+    /* outer header last (atomicity): init_boot_check sees it only after the body is complete */
+    {
+        static const char boot_name[16] = "BOOT.BIN";
+        uint8_t oh[32];
+        uint32_t i, total = body_len + 32u, crc;
+        for (i = 0; i < 32u; i++) oh[i] = 0;
+        oh[2] = 0xFFu; oh[3] = 0xFFu;
+        oh[4] = (uint8_t)(FLASH_OTA_LO);
+        oh[5] = (uint8_t)(FLASH_OTA_LO >> 8);
+        oh[6] = (uint8_t)(FLASH_OTA_LO >> 16);
+        oh[7] = (uint8_t)(FLASH_OTA_LO >> 24);
+        oh[8] = (uint8_t)total;
+        oh[9] = (uint8_t)(total >> 8);
+        oh[10] = (uint8_t)(total >> 16);
+        oh[11] = (uint8_t)(total >> 24);
+        oh[12] = 0x41u;
+        oh[13] = 0xFFu;
+        oh[14] = 0xFFu; oh[15] = 0xFFu;
+        for (i = 0; i < 16u; i++) oh[16 + i] = (uint8_t)boot_name[i];
+        crc = ota_crc16(oh + 2, 30, 0);
+        oh[0] = (uint8_t)crc;
+        oh[1] = (uint8_t)(crc >> 8);
+        if (fl_prog_ram(FLASH_OTA_LO, oh, 32, &took))
+            return -66;
+    }
+    return 0;
+}
+
 /* ---- flash write hooks for boot_core.c ---- */
 static int boot_fread(uint32_t off, void *p, uint32_t n)
 {
@@ -1007,11 +1075,12 @@ static void boot_show_file_info(uint32_t sel)
     scr_text(219u, line2, 1, 19, SCR_FG, SCR_BG);
 }
 
-static int boot_browse(void)
+static int boot_browse(int full_flash)
 {
     uint32_t sel = 0, redraw = 1, info_sel = 0xFFFFFFFFu;
 
     scr_text(10u, "SELECT FILE", 3, 11, SCR_FG, SCR_BG);
+    scr_text(36u, full_flash ? "RECOVERY AND APP" : "APP ONLY", 1, 19, SCR_BAR, SCR_BG);
     scr_text_at(0, 226u, "CANCEL", 2, 120, SCR_FG, SCR_BG);
     scr_text_at(120, 226u, "FLASH", 2, 120, SCR_BG, SCR_GREEN);
 
@@ -1058,10 +1127,9 @@ static int boot_browse(void)
     }
 }
 
-/* ==== main: combined disk (OCT+) and SysEx (OCT-) paths ==== */
-#define BOOT_FWSC_NAME "UPDATE.FWSC"
+/* ==== main: disk (OCT+/OCT-) and SysEx (app-initiated) paths ==== */
 
-/* ---- SysEx recovery loop (OCT- / rescue) ---- */
+/* ---- SysEx recovery loop (app-initiated M-UPGRADE step 2) ---- */
 static void boot_sysex_main(void)
 {
     boot_mode = 1;
@@ -1093,13 +1161,11 @@ static void boot_sysex_main(void)
     }
 }
 
-/* ---- USB disk update (OCT+ / browse or auto-flash) ---- */
-static void boot_disk_main(void)
+/* ---- USB disk update (OCT+ app-only / OCT- recovery+app) ---- */
+static void boot_disk_main(int full_flash)
 {
     boot_mode = 0;
     fm1_input_init();
-
-    uint32_t browse = (INIT_WORD == INIT_REQ_BROWSE);
 
     scr_fill(0, 0, 240, 240, SCR_BG);
 
@@ -1114,21 +1180,35 @@ static void boot_disk_main(void)
         fm1_core_reset();
     }
 
-    if (browse) {
-        if (boot_browse() != 0) {
+    if (boot_browse(full_flash) != 0) {
+        f_mount(0, "", 0);
+        INIT_WORD = 0;
+        fm1_delay_ms(500);
+        fm1_core_reset();
+    }
+
+    if (full_flash) {
+        scr_fill(0, 0, 240, 240, SCR_BG);
+        boot_screen_status("RECOVERY", "DO NOT UNPLUG");
+        int rrc = boot_flash_recovery();
+        if (rrc != 0) {
+            char msg[20] = "REC FAIL RC=       ";
+            uint32_t p = 13;
+            int v = rrc;
+            if (v < 0) { msg[p++] = '-'; v = -v; }
+            char d[6]; int n = 0;
+            do { d[n++] = (char)('0' + v % 10); v /= 10; } while (v && n < 5);
+            while (n-- > 0) msg[p++] = d[n];
+            msg[p] = 0;
+            boot_screen_error(msg);
+            fm1_delay_ms(5000);
+            f_close(&boot_file);
             f_mount(0, "", 0);
             INIT_WORD = 0;
-            fm1_delay_ms(500);
             fm1_core_reset();
         }
-    } else {
-        if (f_open(&boot_file, BOOT_FWSC_NAME, FA_READ) != FR_OK) {
-            boot_screen_error("NO UPDATE.FWSC");
-            f_mount(0, "", 0);
-            INIT_WORD = 0;
-            fm1_delay_ms(3000);
-            fm1_core_reset();
-        }
+        boot_screen_status("RECOVERY", "DONE");
+        fm1_delay_ms(500);
     }
 
     boot_screen_flash_begin();
@@ -1173,9 +1253,11 @@ void boot_main(void)
     scr_text(224u, BOOT_BUILD_VERSION, 1, 2, SCR_FG, SCR_BG);
 
     if (INIT_WORD == INIT_REQ_BROWSE)
-        boot_disk_main();
+        boot_disk_main(0);                               /* OCT+: app only */
+    else if ((INIT_WORD & 0xFFFFFF00u) == 0x52534300u)   /* INIT_RSC_MAGIC: OCT- */
+        boot_sysex_main();                               /* OCT-: SysEx recovery (same as Felucca) */
     else
-        boot_sysex_main();
+        boot_sysex_main();                               /* app-initiated SysEx OTA */
 }
 
 void boot_cstart(void)
