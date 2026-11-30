@@ -47,6 +47,7 @@ static struct {
     int            status_code;
     uint32_t       content_length;
     uint8_t        have_content_length;
+    uint8_t        have_chunked; /* Transfer-Encoding: chunked (packs into CL padding) */
     uint32_t       start_ms;
     FIL           *dl_fp;        /* when set, body is streamed to this file */
     uint32_t       dl_written;   /* bytes written to dl_fp so far */
@@ -79,6 +80,8 @@ static uint32_t http_find_body(const uint8_t *data, uint32_t len);
 static int      http_parse_status(const uint8_t *data, uint32_t len);
 static uint32_t http_parse_content_length(const uint8_t *hdr, uint32_t hdr_len,
                                           uint8_t *found);
+static uint8_t  http_parse_chunked(const uint8_t *hdr, uint32_t hdr_len);
+static uint32_t http_decode_chunked(uint8_t *body, uint32_t body_len);
 
 /* ---- TLS integration -------------------------------------------------- */
 
@@ -88,13 +91,23 @@ static void http_tls_ready(void *arg)
     (void)arg;
     if (http_state.state != HTTP_TLS_HANDSHAKE)
         return;
-    modd_log("http: tls ready, sending GET");
+    modd_log("http: tls ready, sending request");
     http_send_request(http_state.pcb);
 }
 
 static void http_tls_data(const uint8_t *data, uint32_t len, void *arg)
 {
     (void)arg;
+
+    /* TLS EOF: clean close signals end of response */
+    if (!data && len == 0) {
+        if (http_state.state == HTTP_RECV_BODY) {
+            int code = http_state.status_code > 0 ? http_state.status_code : -1;
+            http_finish(code);
+        }
+        return;
+    }
+
     /* feed decrypted data into the HTTP parser — reuse the same logic
        as http_recv_cb but without the pbuf layer */
     if (http_state.dl_fp && http_state.state == HTTP_RECV_BODY) {
@@ -127,6 +140,8 @@ static void http_tls_data(const uint8_t *data, uint32_t len, void *arg)
             http_state.status_code = http_parse_status(http_state.buf, body_off);
             http_state.content_length = http_parse_content_length(
                 http_state.buf, body_off, &http_state.have_content_length);
+            http_state.have_chunked = http_parse_chunked(
+                http_state.buf, body_off);
             http_state.state = HTTP_RECV_BODY;
             modd_log_int("http: status=", (int32_t)http_state.status_code);
             if (http_state.dl_fp && http_state.buf_len > body_off) {
@@ -217,6 +232,14 @@ static void http_finish(int status)
     /* flush any remaining ring data before calling back */
     if (http_state.dl_fp)
         http_dl_flush();
+    if (http_state.have_chunked && !http_state.dl_fp &&
+        http_state.body_offset > 0 &&
+        http_state.buf_len > http_state.body_offset) {
+        uint32_t raw_len = http_state.buf_len - http_state.body_offset;
+        uint32_t decoded = http_decode_chunked(
+            http_state.buf + http_state.body_offset, raw_len);
+        http_state.buf_len = http_state.body_offset + decoded;
+    }
     if (http_state.cb) {
         const uint8_t *body = 0;
         uint32_t body_len = 0;
@@ -241,6 +264,7 @@ static void http_finish(int status)
         http_state.pcb = 0;
     }
     http_state.use_tls = 0;
+    http_state.have_chunked = 0;
     http_state.port = 0;
     http_state.method = HTTP_METHOD_GET;
     http_state.req_body = 0;
@@ -322,6 +346,81 @@ static uint32_t http_parse_content_length(const uint8_t *hdr, uint32_t hdr_len,
     return 0;
 }
 
+/* ---- parse Transfer-Encoding: chunked -------------------------------- */
+
+static uint8_t http_parse_chunked(const uint8_t *hdr, uint32_t hdr_len)
+{
+    const char *needle = "Transfer-Encoding:";
+    uint32_t nlen = 18;
+    uint32_t i;
+
+    if (hdr_len < nlen + 7) return 0;
+    for (i = 0; i <= hdr_len - nlen; i++) {
+        uint32_t j;
+        uint8_t match = 1;
+        for (j = 0; j < nlen; j++) {
+            char a = (char)hdr[i + j];
+            char b = needle[j];
+            if (a >= 'A' && a <= 'Z') a += 32;
+            if (b >= 'A' && b <= 'Z') b += 32;
+            if (a != b) { match = 0; break; }
+        }
+        if (!match) continue;
+        j = i + nlen;
+        while (j < hdr_len && hdr[j] == ' ') j++;
+        if (j + 7 <= hdr_len) {
+            const char *val = "chunked";
+            uint8_t vmatch = 1;
+            uint32_t k;
+            for (k = 0; k < 7; k++) {
+                char a = (char)hdr[j + k];
+                if (a >= 'A' && a <= 'Z') a += 32;
+                if (a != val[k]) { vmatch = 0; break; }
+            }
+            if (vmatch) return 1;
+        }
+    }
+    return 0;
+}
+
+/* ---- decode chunked body in-place ------------------------------------ */
+
+static uint32_t http_decode_chunked(uint8_t *body, uint32_t body_len)
+{
+    uint32_t src = 0, dst = 0;
+
+    while (src < body_len) {
+        uint32_t chunk_size = 0;
+        uint8_t got_digit = 0;
+        while (src < body_len) {
+            uint8_t c = body[src];
+            if (c >= '0' && c <= '9')      { chunk_size = chunk_size * 16 + (c - '0'); got_digit = 1; src++; }
+            else if (c >= 'a' && c <= 'f') { chunk_size = chunk_size * 16 + (c - 'a' + 10); got_digit = 1; src++; }
+            else if (c >= 'A' && c <= 'F') { chunk_size = chunk_size * 16 + (c - 'A' + 10); got_digit = 1; src++; }
+            else break;
+        }
+        if (!got_digit) break;
+        while (src < body_len && body[src] != '\n') src++;
+        if (src < body_len) src++;
+
+        if (chunk_size == 0) break;
+
+        uint32_t to_copy = chunk_size;
+        if (src + to_copy > body_len) to_copy = body_len - src;
+        if (to_copy > 0) {
+            uint32_t ci;
+            for (ci = 0; ci < to_copy; ci++)
+                body[dst + ci] = body[src + ci];
+            dst += to_copy;
+            src += to_copy;
+        }
+        if (src < body_len && body[src] == '\r') src++;
+        if (src < body_len && body[src] == '\n') src++;
+    }
+
+    return dst;
+}
+
 /* ---- DNS callback ----------------------------------------------------- */
 
 static void http_dns_cb(const char *name, const ip_addr_t *addr, void *arg)
@@ -335,7 +434,21 @@ static void http_dns_cb(const char *name, const ip_addr_t *addr, void *arg)
         return;
     }
 
-    modd_log("http: dns resolved");
+    {
+        uint32_t a = ip4_addr_get_u32(ip_2_ip4(addr));
+        char ipbuf[20];
+        uint32_t p = 0, octet, j;
+        for (j = 0; j < 4; j++) {
+            octet = (a >> (j * 8)) & 0xff;
+            if (octet >= 100) ipbuf[p++] = (char)('0' + octet / 100);
+            if (octet >= 10)  ipbuf[p++] = (char)('0' + (octet / 10) % 10);
+            ipbuf[p++] = (char)('0' + octet % 10);
+            if (j < 3) ipbuf[p++] = '.';
+        }
+        ipbuf[p] = 0;
+        modd_log("dns: ok");
+        modd_log(ipbuf);
+    }
     http_state.server_ip = *addr;
     http_state.pcb = tcp_new();
     if (!http_state.pcb) {
@@ -347,11 +460,15 @@ static void http_dns_cb(const char *name, const ip_addr_t *addr, void *arg)
     tcp_recv(http_state.pcb, http_recv_cb);
     tcp_err(http_state.pcb, http_err_cb);
 
-    http_state.state = HTTP_CONNECTING;
-    if (tcp_connect(http_state.pcb, &http_state.server_ip,
-                    http_state.port ? http_state.port : 80,
-                    http_connected_cb) != ERR_OK) {
-        http_finish(-1);
+    {
+        uint16_t port = http_state.port ? http_state.port : 80;
+        modd_log_int("http: connect port=", (int32_t)port);
+        http_state.state = HTTP_CONNECTING;
+        if (tcp_connect(http_state.pcb, &http_state.server_ip,
+                        port, http_connected_cb) != ERR_OK) {
+            modd_log("http: connect failed");
+            http_finish(-1);
+        }
     }
 }
 
@@ -409,9 +526,13 @@ static void http_send_request(struct tcp_pcb *tpcb)
 
 #ifdef CONFIG_TLS
     if (http_state.use_tls) {
-        tls_write((const uint8_t *)req, rlen);
-        if (http_state.method == HTTP_METHOD_POST && http_state.req_body && http_state.req_body_len)
-            tls_write(http_state.req_body, http_state.req_body_len);
+        int w1 = tls_write((const uint8_t *)req, rlen);
+        modd_log_int("http: tls hdr wrote=", (int32_t)w1);
+        if (http_state.method == HTTP_METHOD_POST && http_state.req_body && http_state.req_body_len) {
+            int w2 = tls_write(http_state.req_body, http_state.req_body_len);
+            modd_log_int("http: tls body wrote=", (int32_t)w2);
+            modd_log_int("http: tls body wanted=", (int32_t)http_state.req_body_len);
+        }
         return;
     }
 #endif
@@ -438,8 +559,8 @@ static err_t http_connected_cb(void *arg, struct tcp_pcb *tpcb, err_t err)
 #ifdef CONFIG_TLS
     if (http_state.use_tls) {
         http_state.state = HTTP_TLS_HANDSHAKE;
-        if (tls_start(tpcb, http_tls_ready, http_tls_data,
-                      http_tls_error, 0) != 0) {
+        if (tls_start(tpcb, http_state.host, http_tls_ready,
+                      http_tls_data, http_tls_error, 0) != 0) {
             http_finish(-1);
         }
         return ERR_OK;
@@ -461,13 +582,13 @@ static err_t http_recv_cb(void *arg, struct tcp_pcb *tpcb, struct pbuf *p,
 
 #ifdef CONFIG_TLS
     if (http_state.use_tls && p) {
-        /* feed encrypted data to TLS layer, which calls http_tls_data
-           with the decrypted plaintext */
+        /* Buffer encrypted data for the services task (16 KB stack) to
+         * process.  BearSSL's ECDHE point multiplication overflows the
+         * WiFi task's 6 KB stack if driven from this callback. */
         for (q = p; q != 0; q = q->next)
-            tls_feed((const uint8_t *)q->payload, (uint32_t)q->len);
+            tls_push((const uint8_t *)q->payload, (uint32_t)q->len);
         tcp_recved(tpcb, p->tot_len);
         pbuf_free(p);
-        tls_drive();
         return ERR_OK;
     }
 #endif
@@ -537,6 +658,8 @@ static err_t http_recv_cb(void *arg, struct tcp_pcb *tpcb, struct pbuf *p,
             http_state.status_code = http_parse_status(http_state.buf, body_off);
             http_state.content_length = http_parse_content_length(
                 http_state.buf, body_off, &http_state.have_content_length);
+            http_state.have_chunked = http_parse_chunked(
+                http_state.buf, body_off);
             http_state.state = HTTP_RECV_BODY;
             modd_log_int("http: status=", (int32_t)http_state.status_code);
             /* streaming: push initial body bytes from header buffer to ring */
@@ -592,6 +715,8 @@ static int http_get(const char *host, const char *path,
         return -1;
 
     modd_log(http_state.method == HTTP_METHOD_POST ? "http: POST" : "http: GET");
+    modd_log(host);
+    modd_log(path);
     /* copy host */
     for (i = 0; i < sizeof(http_state.host) - 1 && host[i]; i++)
         http_state.host[i] = host[i];
@@ -618,6 +743,8 @@ static int http_get(const char *host, const char *path,
     http_state.start_ms = fm1_ms;
 
     http_state.state = HTTP_DNS_WAIT;
+    modd_log("dns: resolve");
+    modd_log(http_state.host);
     dns_err = dns_gethostbyname(host, &http_state.server_ip, http_dns_cb, 0);
 
     if (dns_err == ERR_OK) {
@@ -659,6 +786,11 @@ static int http_busy(void)
 static void http_poll(void)
 {
     uint32_t timeout;
+
+#ifdef CONFIG_TLS
+    tls_poll();
+#endif
+
     if (http_state.state == HTTP_IDLE)
         return;
 

@@ -30,6 +30,7 @@ name = "cffi"
 version = "2.1.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
+    { name = "pycparser", version = "3.11", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11' and implementation_name != 'PyPy'" },
     { name = "pycparser", version = "3.12", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11' and implementation_name != 'PyPy'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/9e/ef/008a1939e372c06329a3fce4279c02f328488f3526744906eeec3da7ad5f/cffi-2.1.1.tar.gz", hash = "sha256:dd31f52ea1086513bb9df30f8fcee9b8918323ae067a3d5b78bc826a000712be", size = 530807, upload-time = "2026-08-03T21:21:18.939Z" }
@@ -1058,11 +1059,13 @@ dependencies = [
 
 [package.dev-dependencies]
 dev = [
+    { name = "cffi" },
     { name = "kconfig2mermaid" },
     { name = "playwright" },
     { name = "pycparser", version = "3.11", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
     { name = "pycparser", version = "3.12", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
     { name = "pytest" },
+    { name = "setuptools" },
 ]
 flash = [
     { name = "mido" },
@@ -1097,10 +1100,12 @@ requires-dist = [
 
 [package.metadata.requires-dev]
 dev = [
+    { name = "cffi", specifier = ">=1.17" },
     { name = "kconfig2mermaid", git = "https://github.com/DimmKirr/kconfig2mermaid?tag=v0.1.0" },
     { name = "playwright", specifier = ">=1.50" },
     { name = "pycparser", specifier = ">=2.22" },
     { name = "pytest", specifier = ">=8.0" },
+    { name = "setuptools", specifier = ">=70.0" },
 ]
 flash = [
     { name = "mido", specifier = ">=1.3" },
@@ -2043,6 +2048,15 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/19/18/8820538c3236df87039f97823a3add80cbae1a43f1b8c5372d6a2af31d9b/schematizer-0.2.0.tar.gz", hash = "sha256:d82d3b70d88ffa10dacdb35b1142781145a500caff909eaad3827fd1d3028424", size = 158027, upload-time = "2026-10-13T00:51:38.721Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/79/61/5efe9637e063887d09d3baaf01f37437fd49271063c5528d4eca33a31656/schematizer-0.2.0-py3-none-any.whl", hash = "sha256:0d435486a5cfb4ac85788a2d6d988efcd5ca9e8c600a6c8c03e8f919f3b94614", size = 160473, upload-time = "2026-10-13T00:51:37.305Z" },
+]
+
+[[package]]
+name = "setuptools"
+version = "84.2.1"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/70/b3/c19426f783614d625699a4b247faf628ea9ab1db228674491767b417f9e1/setuptools-84.2.1.tar.gz", hash = "sha256:3ff8b3b5492a0aa66960f4419365a86b84e013070d4313e4d4a6894f5d64d6bc", size = 1230289, upload-time = "2026-10-20T19:01:37.742Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/ef/55/6dc6d6bb953bdfc52519a0059592c52b6e3b8ad51cf8256dffceb55b0610/setuptools-84.2.1-py3-none-any.whl", hash = "sha256:ca140b45d5325a9478f880e351484f62fef15f336462e449ca0c03c873d589c2", size = 876263, upload-time = "2026-10-20T19:01:35.678Z" },
 ]
 
 [[package]]

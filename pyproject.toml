@@ -16,6 +16,8 @@ dev = [
     "playwright>=1.50",
     "kconfig2mermaid>=0.1.0",
     "pycparser>=2.22",
+    "cffi>=1.17",
+    "setuptools>=70.0",
 ]
 flash = [
     "mido>=1.3",
@@ -52,9 +54,10 @@ kconfig2mermaid = { git = "https://github.com/DimmKirr/kconfig2mermaid", tag = "
 # local development: kconfig2mermaid = { path = "../kconfig2mermaid", editable = true }
 
 [tool.setuptools.packages.find]
-include = ["tools", "tools.*"]
+include = ["tools", "tools.*", "simulator", "simulator.*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["."]
 # the default list minus "build", so tests/build/ is collected
 norecursedirs = [".*", "dist", "CVS", "_darcs", "{arch}", "*.egg", "venv"]

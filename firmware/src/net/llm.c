@@ -172,6 +172,23 @@ static void llm_response_cb(int status, const uint8_t *body,
 
     if (status != 200 || !body || body_len == 0) {
         modd_log_int("llm: failed status=", (int32_t)status);
+        if (body && body_len > 0) {
+            uint32_t off = 0;
+            uint32_t lines = 0;
+            while (off < body_len && lines < 8) {
+                char err[48];
+                uint32_t n = body_len - off;
+                uint32_t j;
+                if (n > 46) n = 46;
+                for (j = 0; j < n; j++)
+                    err[j] = (body[off + j] >= 0x20 && body[off + j] < 0x7F)
+                             ? (char)body[off + j] : '.';
+                err[n] = 0;
+                modd_log(err);
+                off += n;
+                lines++;
+            }
+        }
         llm_dat.error = 1;
         llm_state = LLM_IDLE;
         return;
@@ -230,17 +247,22 @@ static int llm_generate(const char *prompt)
 {
     if (llm_state == LLM_FETCH || llm_state == LLM_WAIT)
         return -1;
-    if (!llm_api_host[0])
+    if (!llm_api_host[0]) {
+        modd_log("llm: no api host");
         return -1;
+    }
 
-    if (llm_build_request(prompt, 256) != 0)
+    if (llm_build_request(prompt, 256) != 0) {
+        modd_log("llm: request build failed");
         return -1;
+    }
 
     if (!llm_has_need) { net_need(); llm_has_need = 1; }
     llm_state = LLM_FETCH;
     llm_start_ms = fm1_ms;
     llm_dat.valid = 0;
     llm_dat.error = 0;
+    modd_log("llm: generate");
     return 0;
 }
 
@@ -261,8 +283,10 @@ static void llm_poll(void)
         if (http_post(llm_api_host, llm_api_path,
                       llm_req_buf, llm_req_len,
                       llm_response_cb, 0) == 0) {
+            modd_log("llm: POST started");
             llm_state = LLM_WAIT;
         } else {
+            modd_log("llm: POST failed to start");
             llm_state = LLM_IDLE;
             llm_dat.error = 1;
         }

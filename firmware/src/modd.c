@@ -1654,7 +1654,7 @@ static void fm1_main(void)
 #endif
     {
 #ifdef CONFIG_RPC
-        static uint32_t services_stack[2048] __attribute__((section(".pool")));
+        static uint32_t services_stack[4096] __attribute__((section(".pool")));
 #else
         static uint32_t services_stack[1024] __attribute__((section(".pool")));
 #endif

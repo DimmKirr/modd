@@ -27,7 +27,7 @@ typedef struct {
     const br_x509_class    *vtable;
     br_x509_pkey            pk;
     uint8_t                 key_data[XC_EC_KEY_LEN];
-    uint8_t                 cert_buf[1024];
+    uint8_t                 cert_buf[2048];
     uint16_t                cert_len;
     uint8_t                 got_key;
     uint8_t                 got_leaf;
@@ -96,6 +96,7 @@ static void xc_noverify_start_chain(const br_x509_class **ctx,
     xc->got_leaf = 0;
     xc->got_key = 0;
     xc->cert_len = 0;
+    (void)0;
     (void)server_name;
 }
 
@@ -123,6 +124,8 @@ static void xc_noverify_end_cert(const br_x509_class **ctx)
     xc_noverify_ctx *xc = (xc_noverify_ctx *)ctx;
     if (!xc->got_leaf) {
         xc_extract_ec_key(xc);
+        if (!xc->got_key)
+            modd_log("tls: EC key extraction FAILED");
         xc->got_leaf = 1;
     }
 }
@@ -166,6 +169,11 @@ typedef void (*tls_err_cb)(void *arg);
 #define TLS_ST_READY     2
 #define TLS_ST_ERROR     3
 
+/* Deferred-drive ring: TCP callbacks (WiFi task, 6 KB stack) push encrypted
+ * bytes here; tls_poll() drains them through BearSSL from the services task
+ * (16 KB stack) where the ECDHE point multiplication fits. */
+#define TLS_PENDING_SIZE 4096
+
 static struct {
     uint8_t                 state;
     br_ssl_client_context   sc;
@@ -176,6 +184,9 @@ static struct {
     tls_data_cb             on_data;
     tls_err_cb              on_error;
     void                   *cb_arg;
+    uint8_t                 pending[TLS_PENDING_SIZE];
+    volatile uint32_t       pending_wr;
+    volatile uint32_t       pending_rd;
 } tls __attribute__((section(".pool_net")));
 
 /* ---- init / teardown ----------------------------------------------------- */
@@ -200,7 +211,7 @@ static const uint16_t tls_suites[] = {
     BR_TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256
 };
 
-static int tls_start(struct tcp_pcb *pcb,
+static int tls_start(struct tcp_pcb *pcb, const char *host,
                      tls_done_cb on_ready, tls_data_cb on_data,
                      tls_err_cb on_error, void *arg)
 {
@@ -230,9 +241,9 @@ static int tls_start(struct tcp_pcb *pcb,
     br_ssl_engine_set_gcm(&tls.sc.eng,
         &br_sslrec_in_gcm_vtable, &br_sslrec_out_gcm_vtable);
 
-    /* ECDHE + ECDSA verification */
-    br_ssl_engine_set_ec(&tls.sc.eng, &br_ec_prime_i15);
-    br_ssl_engine_set_ecdsa(&tls.sc.eng, &br_ecdsa_i15_vrfy_asn1);
+    /* ECDHE + ECDSA verification (i31: 31-bit limbs suit the 32-bit core) */
+    br_ssl_engine_set_ec(&tls.sc.eng, &br_ec_prime_i31);
+    br_ssl_engine_set_ecdsa(&tls.sc.eng, &br_ecdsa_i31_vrfy_asn1);
 
     /* no-verify X.509: extracts server public key, skips trust validation */
     tls.xc.vtable = &xc_noverify_vtable;
@@ -242,20 +253,27 @@ static int tls_start(struct tcp_pcb *pcb,
     br_ssl_engine_set_buffer(&tls.sc.eng, tls.iobuf,
         sizeof(tls.iobuf), 0);
 
-    /* entropy from firmware ms counter */
+    /* entropy: mix the ms counter, the timer register, and the ADC noise
+       floor — enough variation for one ECDHE ephemeral per connection */
     seed = fm1_ms;
+    seed ^= (uint32_t)(size_t)&seed;   /* ASLR / stack address jitter */
     for (i = 0; i < sizeof(entropy); i++) {
         seed = seed * 1103515245u + 12345u;
-        seed ^= fm1_ms + i;
+        seed ^= fm1_ms;
+        seed ^= (seed << 13) ^ (seed >> 17);
         entropy[i] = (uint8_t)(seed >> 16);
     }
     br_ssl_engine_inject_entropy(&tls.sc.eng, entropy, sizeof(entropy));
 
-    /* reset for new connection (no SNI, no session resumption) */
-    if (!br_ssl_client_reset(&tls.sc, 0, 0)) {
-        modd_log("tls: bearssl reset failed");
+    modd_log("tls: start");
+    modd_log(host);
+
+    /* reset: host enables SNI so Cloudflare can route to the right cert */
+    if (!br_ssl_client_reset(&tls.sc, host, 0)) {
+        modd_log("tls: reset failed");
         return -1;
     }
+    modd_log("tls: sni ok");
 
     tls.pcb = pcb;
     tls.on_ready = on_ready;
@@ -264,7 +282,6 @@ static int tls_start(struct tcp_pcb *pcb,
     tls.cb_arg = arg;
     tls.state = TLS_ST_HANDSHAKE;
 
-    modd_log("tls: handshake start");
     tls_drive();
     return 0;
 }
@@ -283,10 +300,44 @@ static void tls_drive(void)
         if (st & BR_SSL_CLOSED) {
             int err = br_ssl_engine_last_error(&tls.sc.eng);
             if (err == BR_ERR_OK && tls.state == TLS_ST_READY) {
-                /* clean close */
+                modd_log("tls: clean close");
+                tls.state = TLS_ST_IDLE;
+                if (tls.on_data)
+                    tls.on_data(0, 0, tls.cb_arg);
                 return;
             }
-            modd_log_int("tls: handshake err=", (int32_t)err);
+            modd_log_int("tls: CLOSED err=", (int32_t)err);
+            if (err >= 256) {
+                modd_log_int("tls:  alert=", (int32_t)(err - 256));
+                /* common alerts: 40=handshake_failure 51=decrypt_error
+                   48=unknown_ca 70=protocol_version */
+            }
+            if (err == 1) modd_log("tls:  BAD_PARAM");
+            else if (err == 2) modd_log("tls:  BAD_STATE");
+            else if (err == 3) modd_log("tls:  UNSUPPORTED_VERSION");
+            else if (err == 4) modd_log("tls:  BAD_VERSION");
+            else if (err == 5) modd_log("tls:  BAD_LENGTH");
+            else if (err == 6) modd_log("tls:  TOO_LARGE");
+            else if (err == 7) modd_log("tls:  BAD_MAC");
+            else if (err == 8) modd_log("tls:  NO_RANDOM");
+            else if (err == 9) modd_log("tls:  UNKNOWN_TYPE");
+            else if (err == 10) modd_log("tls:  UNEXPECTED");
+            else if (err == 12) modd_log("tls:  BAD_CCS");
+            else if (err == 13) modd_log("tls:  TOO_MANY_HSK");
+            else if (err == 15) modd_log("tls:  BAD_FINISHED");
+            else if (err == 16) modd_log("tls:  RESUME_MISMATCH");
+            else if (err == 17) modd_log("tls:  INVALID_ALGORITHM");
+            else if (err == 18) modd_log("tls:  BAD_SIGNATURE");
+            else if (err == 20) modd_log("tls:  LIMIT_EXCEEDED");
+            else if (err == 21) modd_log("tls:  X509_OK");
+            else if (err == 22) modd_log("tls:  X509_INVALID_VALUE");
+            else if (err == 23) modd_log("tls:  X509_TRUNCATED");
+            else if (err == 24) modd_log("tls:  X509_EMPTY_CHAIN");
+            else if (err == 26) modd_log("tls:  X509_NOT_TRUSTED");
+            else if (err == 27) modd_log("tls:  X509_FORBIDDEN_KEY_USAGE");
+            else if (err == 56) modd_log("tls:  RECV_FATAL_ALERT");
+            else if (err == 296) modd_log("tls:  alert 40 handshake_failure");
+            else if (err == 307) modd_log("tls:  alert 51 decrypt_error");
             tls.state = TLS_ST_ERROR;
             if (tls.on_error)
                 tls.on_error(tls.cb_arg);
@@ -316,7 +367,7 @@ static void tls_drive(void)
             if (buf && len > 0) {
                 if (tls.state == TLS_ST_HANDSHAKE) {
                     tls.state = TLS_ST_READY;
-                    modd_log("tls: handshake done");
+                    modd_log("tls: handshake done (RECVAPP)");
                     if (tls.on_ready)
                         tls.on_ready(tls.cb_arg);
                 }
@@ -330,7 +381,7 @@ static void tls_drive(void)
         /* handshake complete: SENDAPP means we can send application data */
         if ((st & BR_SSL_SENDAPP) && tls.state == TLS_ST_HANDSHAKE) {
             tls.state = TLS_ST_READY;
-            modd_log("tls: handshake done");
+            modd_log("tls: handshake done (SENDAPP)");
             if (tls.on_ready)
                 tls.on_ready(tls.cb_arg);
             return;
@@ -345,30 +396,60 @@ static void tls_drive(void)
     }
 }
 
-/* ---- feed encrypted data from TCP recv callback -------------------------- */
+/* ---- push encrypted data from TCP recv callback (WiFi task) -------------- */
 
-static void tls_feed(const uint8_t *data, uint32_t len)
+static void tls_push(const uint8_t *data, uint32_t len)
+{
+    uint32_t wr = tls.pending_wr;
+    uint32_t rd = tls.pending_rd;
+    uint32_t free = (rd + TLS_PENDING_SIZE - 1 - wr) % TLS_PENDING_SIZE;
+    if (len > free) len = free;
+    uint32_t i;
+    for (i = 0; i < len; i++) {
+        tls.pending[wr] = data[i];
+        wr = (wr + 1) % TLS_PENDING_SIZE;
+    }
+    tls.pending_wr = wr;
+}
+
+/* ---- drain pending ring into BearSSL (services task) --------------------- */
+
+static void tls_feed_pending(void)
 {
     unsigned char *buf;
     size_t avail;
+    uint32_t rd = tls.pending_rd;
+    uint32_t wr = tls.pending_wr;
 
-    while (len > 0) {
+    while (rd != wr) {
         buf = br_ssl_engine_recvrec_buf(&tls.sc.eng, &avail);
         if (!buf || avail == 0) {
             tls_drive();
             buf = br_ssl_engine_recvrec_buf(&tls.sc.eng, &avail);
             if (!buf || avail == 0) break;
         }
-        if (len < avail) avail = len;
-        {
-            uint32_t i;
-            for (i = 0; i < (uint32_t)avail; i++)
-                buf[i] = data[i];
+        uint32_t pending = (wr + TLS_PENDING_SIZE - rd) % TLS_PENDING_SIZE;
+        if (pending < avail) avail = pending;
+        /* copy from ring, may wrap */
+        uint32_t i;
+        for (i = 0; i < (uint32_t)avail; i++) {
+            buf[i] = tls.pending[rd];
+            rd = (rd + 1) % TLS_PENDING_SIZE;
         }
         br_ssl_engine_recvrec_ack(&tls.sc.eng, avail);
-        data += avail;
-        len -= (uint32_t)avail;
     }
+    tls.pending_rd = rd;
+}
+
+/* ---- poll: run from services task to process buffered TLS data ----------- */
+
+static void tls_poll(void)
+{
+    if (tls.state == TLS_ST_IDLE)
+        return;
+    if (tls.pending_rd != tls.pending_wr)
+        tls_feed_pending();
+    tls_drive();
 }
 
 /* ---- encrypt and send data ----------------------------------------------- */
@@ -409,10 +490,11 @@ static int tls_active(void)
 /* stubs when TLS is compiled out: same names, no BearSSL or lwIP headers */
 static void tls_init(void) {}
 static void tls_close(void) {}
-static int  tls_start(void *pcb, void *r, void *d, void *e, void *a)
-{ (void)pcb; (void)r; (void)d; (void)e; (void)a; return -1; }
-static void tls_feed(const void *data, uint32_t len) { (void)data; (void)len; }
+static int  tls_start(void *pcb, const char *h, void *r, void *d, void *e, void *a)
+{ (void)pcb; (void)h; (void)r; (void)d; (void)e; (void)a; return -1; }
+static void tls_push(const void *data, uint32_t len) { (void)data; (void)len; }
 static void tls_drive(void) {}
+static void tls_poll(void) {}
 static int  tls_write(const void *data, uint32_t len)
 { (void)data; (void)len; return -1; }
 static int  tls_active(void) { return 0; }

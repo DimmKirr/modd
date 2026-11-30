@@ -13,11 +13,12 @@ flowchart TB
     FLASH["<b>FLASH</b><br/><small>map_fm1</small>"]
     HAL["<b>HAL</b><br/><small>sys · irq · gpio · time · lcd · input<br/>flash · uart · usb · timer · mc<br/>cache · clock · power · eq · led_pwm · ble_rf</small>"]
     MIDI["<b>MIDI</b><br/><small>UART Transport · Routing<br/>Editor · Console</small>"]
+    NET["<b>Network</b><br/><small>lwIP · HTTP · TLS (BearSSL) · OTA HTTP · LLM · Weather</small>"]
     USB["<b>USB</b><br/><small>Device Driver · USB Audio · Host Controller · Network · UDisk</small>"]
     SCHED["<b>Scheduler</b><br/><small>stack_canary</small>"]
     STORAGE["<b>Storage</b><br/><small>Flash · Settings · Dock modules</small>"]
     UI["<b>UI</b><br/><small>Shell · Skin · Controls · page_demo · RPC · Settings Menu</small>"]
-    WIFI["<b>WiFi</b><br/><small>STA · lwIP · WPA · weather · weather_unit_f · llm<br/>default_on · autojoin · MIDI · nonfree · in_shared_pool</small>"]
+    WIFI["<b>WiFi</b><br/><small>STA · WPA · default_on · autojoin · nonfree · in_shared_pool</small>"]
 
     BOOT -.-> STORAGE
     BOOT -.-> USB
@@ -26,8 +27,11 @@ flowchart TB
     UI --> AUDIO
     UI --> STORAGE
     UI --> MIDI
-    UI -.->|pages| WIFI
+    UI -.->|pages| NET
     UI -.->|pages| DEBUG
+    NET -.->|netif| WIFI
+    NET -.->|netif| USB
+    NET --> SCHED
     WIFI -.->|mutex| BLE
     STORAGE -.-> AUDIO
     STORAGE -.-> USB
@@ -46,6 +50,7 @@ flowchart TB
     DEBUG --> HAL
     FLASH --> HAL
     MIDI --> HAL
+    NET --> HAL
     USB --> HAL
     SCHED --> HAL
     STORAGE --> HAL
@@ -59,7 +64,7 @@ flowchart TB
 
 | Tier | What it answers | Kconfig pattern | Example |
 |------|-----------------|-----------------|---------|
-| **Module** | What domain? | top-level `menu` + `CONFIG_*` | Audio, UI, MIDI, USB, WiFi, BLE, HAL |
+| **Module** | What domain? | top-level `menu` + `CONFIG_*` | Audio, UI, MIDI, USB, Network, WiFi, BLE, HAL |
 | **Component** | What thing? | `CONFIG_ENGINE_FM6`, `CONFIG_OTA` | FM6, Shell, Weather, Effects, OTA |
 | **Upstream** | Whose code? (omit if native) | `choice` radio / `CONFIG_*_FELUCCA` | Felucca, Melodee, SLOOP, Optimist, FMLab |
 
@@ -208,7 +213,7 @@ Enabled by `CONFIG_USB`. Always on in all defconfigs.
 - USB enumeration (EP0 control, EP1 bulk MIDI)
 - MIDI IN/OUT ring buffers
 - SysEx assembly and dispatch
-- **UBOOT soft key** (`F0 22 24 35 7D F7`): triggers bootloader entry for reflashing
+- **UBOOT soft key** (`F0 22 24 35 7D F7`): app-initiated bootloader entry for reflashing
 - Optional CDC-ACM serial (`MELODEE_CDC`)
 - Optional USB Audio class (`CONFIG_USB_AUDIO`, Melodee only)
 - Optional OTA update over SysEx (`MELODEE_OTA`)
@@ -511,12 +516,16 @@ Startup, loader, OTA update mechanism.
 - **Felucca**: stock DFU
 - **SLOOP**: stock DFU
 - **Melodee**: M-UPGRADE SysEx OTA, boot protection, safe-recovery
+- **modd** (`firmware/boot/boot.c`): three boot-time modes selected by `INIT_WORD`:
+  - **OCT+** (`INIT_REQ_BROWSE`): USB disk file browser, flashes app only (`0x4000`..`0x93000`)
+  - **OCT-** (`INIT_RSC_MAGIC`): USB disk file browser, flashes recovery (`ota.bin` to `0xE0000`) then app
+  - **SysEx** (app-initiated M-UPGRADE step 2): same as Melodee loader
 
 ## OTA
 
-M-UPGRADE SysEx firmware update protocol. The running firmware reads the package from the host over USB-MIDI SysEx, stages the update loader in a dedicated flash area (0xE0000, 20 KiB), then reboots into it. The loader writes the new firmware and restarts.
+Two update paths reach the loader. **SysEx** (the normal path): the running firmware reads the package from the host over USB-MIDI SysEx, stages the update loader in a dedicated flash area (`0xE0000`, 20 KiB), then reboots into it. **USB disk** (key-hold at boot): holding OCT- or OCT+ while powering on enters a file browser that reads a `.fwsc` from a USB flash drive. OCT- writes recovery (`ota.bin` to `0xE0000`) then app; OCT+ writes app only. The first install of a modd loader must go through SysEx; after that OCT- can self-update recovery from USB disk.
 
-Enabled by `CONFIG_OTA`. Depends on `CONFIG_BOOT_MELODEE` and `CONFIG_FLASH`.
+SysEx OTA enabled by `CONFIG_OTA`. Depends on `CONFIG_BOOT_MELODEE` and `CONFIG_FLASH`.
 
 ### Protocol flow
 
@@ -552,6 +561,96 @@ sequenceDiagram
 - Hardware hooks: `firmware/contracts/modd_ota.h` (flash ops, clock, progress display, commit)
 - Wire transport: `firmware/ports/melodee/usb/usb.c` (`ota_wire_send`, `ota_frame_get`, gated by `MELODEE_OTA`)
 - Host tool: `firmware/upstream/felucca/tools/fm1_install.py`
+
+## Network
+
+Link-agnostic network stack: lwIP TCP/IP, HTTP client, TLS transport, and the application-layer clients (OTA download, LLM, weather). The stack sits above the link layer — WiFi STA or USB ethernet each register a `netif`; the Network module does not know which is active.
+
+Enabled by `CONFIG_LWIP`. Source in `firmware/src/net/`.
+
+```
+Caller (OTA / LLM / Weather)
+  → http.c  (http_get / http_post)
+    → tls.c (BearSSL, optional)
+      → lwIP raw TCP
+        → WiFi STA  or  USB ethernet netif
+```
+
+### HTTP client
+
+Singleton, callback-driven, no heap. API:
+
+| Function | Purpose |
+|----------|---------|
+| `http_get(host, path, cb, ctx)` | Start a GET request |
+| `http_post(host, path, body, len, cb, ctx)` | Start a POST request |
+| `http_set_tls(1)` | Enable TLS for the next request |
+| `http_set_port(port)` | Override port (default 80, or 443 when TLS is on) |
+| `http_set_auth(header)` | Set Authorization header value |
+| `http_busy()` | Returns 1 while a request is in flight |
+| `http_download_to_file(host, path, file, cb, ctx)` | Stream response body to a FatFs file (OTA) |
+
+The callback receives `(int status, const uint8_t *body, uint32_t body_len, void *ctx)`. Port and TLS flag reset after each request so callers don't leak state.
+
+Source: `firmware/src/net/http.c`.
+
+### TLS (BearSSL)
+
+Optional transport layer under the HTTP client. Enabled by `CONFIG_TLS` (depends on `CONFIG_LWIP`).
+
+| Property | Value |
+|----------|-------|
+| Library | BearSSL (MIT, vendored via vendir into `firmware/vendor/bearssl/`) |
+| Protocol | TLS 1.2 only |
+| Cipher suite | `TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256` (single suite) |
+| Key exchange | EC P-256 (`br_ec_prime_i15`) |
+| Certificate validation | None — the server's EC public key is extracted from the leaf cert by scanning for the `prime256v1` OID in the raw DER. No trust chain. `.fwsc` packages have their own CRC/signature |
+| I/O buffer | Half-duplex mono (`BR_SSL_BUFSIZE_MONO`, ~16 KB) |
+| Sessions | Single concurrent session; the entire `tls` struct lives in `.pool_net` (~20.7 KB) |
+| Handshake cost | ~560 ms (open toolchain, emulator); ~15 s (JieLi, emulator) |
+
+**Limitations:**
+
+- One TLS connection at a time. A second caller must wait for the first to finish.
+- No certificate validation. The firmware trusts any server that completes the handshake.
+- No session resumption. Every connection does a full handshake.
+- No SNI (Server Name Indication). Works with Cloudflare (which routes by IP), but some hosts require SNI.
+- The JieLi toolchain's ~15 s handshake blocks the cooperative scheduler for the duration. The open toolchain is ~25× faster for the EC P-256 math.
+
+Source: `firmware/src/net/tls.c`. Build: `build_bearssl()` in `tools/build/build.py` compiles `firmware/vendor/bearssl/src` into `libbearssl.a`.
+
+### Application clients
+
+| Client | File | Transport | Notes |
+|--------|------|-----------|-------|
+| OTA HTTP | `firmware/src/net/ota_http.c` | HTTPS | Downloads `index.json` and `.fwsc` from `CONFIG_MODD_REPOSITORY_URL` |
+| LLM | `firmware/src/net/llm.c` | HTTPS | POST to OpenRouter (or compatible API), `CONFIG_LLM_API_URL` |
+| Weather | `firmware/src/net/weather.c` | HTTP | ip-api.com (geolocation) + Open-Meteo (forecast); plain HTTP, no TLS |
+
+### Kconfig
+
+| Symbol | Purpose |
+|--------|---------|
+| `CONFIG_LWIP` | lwIP TCP/IP stack |
+| `CONFIG_TLS` | BearSSL TLS layer (depends on `CONFIG_LWIP`) |
+| `CONFIG_OTA_HTTP` | OTA download over HTTPS (selects `CONFIG_TLS`) |
+| `CONFIG_LLM` | LLM client (selects `CONFIG_TLS`) |
+| `CONFIG_WEATHER` | Weather client (does not require TLS) |
+| `CONFIG_WIFI_LWIP` | WiFi as a lwIP link |
+| `CONFIG_USB_NET` | USB CDC-ECM as a lwIP link |
+
+## WiFi
+
+WiFi STA driver, WPA supplicant and the WiFi `netif` for lwIP.
+
+Enabled by `CONFIG_WIFI`. Source in `firmware/src/wifi/`. The WiFi module registers a `netif` with lwIP; when it gets an IP address, `net_on_up()` fires and the Network module's clients (OTA, LLM, weather) become reachable.
+
+| Component | Kconfig | Notes |
+|-----------|---------|-------|
+| STA driver | `CONFIG_WIFI` | Connects to `CONFIG_WIFI_SSID` / `CONFIG_WIFI_PASS` |
+| WPA | `CONFIG_WIFI` | WPA2-PSK |
+| Auto-join | `CONFIG_WIFI_DEFAULT_ON` | Connect at boot |
+| MIDI over WiFi | `CONFIG_WIFI_MIDI` | RTP-MIDI transport |
 
 ## Contracts (adapters)
 
@@ -593,8 +692,9 @@ graph LR
 
 | Preset | Audio | USB | Engines | UI | Extras | Buildable |
 |--------|-------|-----|---------|-----|--------|-----------|
-| `modd` | Melodee core + FX | yes | FM6, Analog, LoFi, Trio, Noise, Stub | modd | WiFi on at boot, USB network, OTA, storage, modulation, settings menu, USB disk, REST API, scheduler, debug log | yes (production) |
+| `modd` | Melodee core + FX | yes | FM6, Analog, LoFi, Trio, Noise, Stub | modd | WiFi on at boot, USB network, OTA (HTTPS + SysEx), TLS, LLM, storage, modulation, settings menu, USB disk, REST API, scheduler, debug log | yes (production) |
 | `modd_emu` | Melodee core + FX | yes | FM6, Analog, LoFi, Trio, Noise, Stub | modd | `modd` + emulator hooks, framebuffer, RPC input/audio/mem, weather (fixed location) | emulator only (API tests) |
+| `modd_emu_tls` | Melodee core + FX | yes | FM6, Analog, LoFi, Trio, Noise, Stub | modd | `modd_emu` + TLS, LLM, OTA HTTP — for HTTPS API tests against a local mock server | emulator only (TLS tests) |
 | `felucca` | Melodee core + FX | yes | FM6, Analog, LoFi, Trio, Noise, Stub | Felucca | WiFi + weather, OTA, storage, modulation, settings menu, USB disk, debug log | yes (24 components) |
 | `melodee` | Melodee | yes | all Melodee | Felucca (Melodee shell not ported) | -- | not yet |
 | `sloop` | SLOOP | yes | Felucca set | Felucca (no SLOOP shell) | -- | not yet |
