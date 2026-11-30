@@ -16,7 +16,7 @@
  * widgets are made when it is shown: one screen's worth of LVGL heap at a time. */
 #ifdef CONFIG_PAGE_DEMO
 
-#define MDEMO_SCREENS 7u
+#define MDEMO_SCREENS 8u
 #define MDEMO_LIST_N  16u
 #define MDEMO_BARS    16u
 #define MDEMO_MODAL_N 3u
@@ -24,7 +24,7 @@
 #define MDEMO_TEXT_MAX 31u
 
 static const char *const MDEMO_NAMES[MDEMO_SCREENS] = {
-    "CARDS", "LIST", "GRAPH", "TEXT", "EDIT", "MODALS", "TOAST"
+    "CARDS", "LIST", "GRAPH", "TEXT", "EDIT", "MODALS", "TOAST", "KEYBOARD"
 };
 
 static const char *const MDEMO_LIST[MDEMO_LIST_N] = {
@@ -270,6 +270,31 @@ static void mdemo_modal_show(void)
     }
 }
 
+/* KEYBOARD screen: OCT+ opens the piano-key text modal to edit mdemo_text */
+static void mdemo_kbd_done(const char *buf, uint8_t confirmed)
+{
+    if (confirmed) {
+        uint32_t i = 0;
+        while (buf[i] && i < MDEMO_TEXT_MAX) { mdemo_text[i] = buf[i]; i++; }
+        mdemo_text[i] = 0;
+    }
+    mdemo.dirty = 1;
+}
+
+static void mdemo_build_kbd(lv_obj_t *p)
+{
+    lv_obj_t *box;
+    mdemo_label(p, "PIANO KEY TEXT INPUT", &lvt_st_dim);
+    mdemo_label(p, "OCT+ opens keyboard", &lvt_st_dim);
+    box = lvt_box(p, LV_FLEX_FLOW_ROW);
+    lv_obj_add_style(box, &lvt_st_card, 0);
+    lv_obj_set_height(box, 28);
+    lv_obj_set_style_pad_hor(box, 6, 0);
+    mdemo.edit = lv_label_create(box);
+    lv_label_set_text_static(mdemo.edit, mdemo_text);
+    mdemo.info = mdemo_label(p, "Press OCT+ to edit", &lvt_st_mid);
+}
+
 static void mdemo_build_toast(lv_obj_t *p)
 {
     uint32_t i;
@@ -292,7 +317,8 @@ static void mdemo_build(void)
     case 3: mdemo_build_text(p);   break;
     case 4: mdemo_build_edit(p);   break;
     case 5: mdemo_build_modals(p); mdemo_modal_show(); break;
-    default: mdemo_build_toast(p); break;
+    case 6: mdemo_build_toast(p); break;
+    default: mdemo_build_kbd(p);  break;
     }
     lvt_footer("", MDEMO_NAMES[mdemo.screen], "");
     mdemo.dirty = 1;
@@ -389,7 +415,7 @@ static void mdemo_show(void)
         lvt_card_set(3, "STL", "MOCK", "", lvt_pal.accent, -1);
         mdemo_rows_sel(MDEMO_MODAL_N, mdemo.modal_sel, 0);
         break;
-    default: {
+    case 6: {
         uint8_t k = MDEMO_TOAST_KIND[mdemo.val[0]];
         mdemo_num(a, mdemo.val[0]);
         lvt_card_set(0, "TST", a, "", lvt_pal.primary, (int32_t)mdemo.val[0] * 200);
@@ -398,6 +424,17 @@ static void mdemo_show(void)
         lvt_card_set(2, "", "", "", lvt_pal.dim, -1);
         lvt_card_set(3, "", "", "", lvt_pal.dim, -1);
         mdemo_rows_sel(MDEMO_TOAST_N, mdemo.val[0], 1);
+        break;
+    }
+    default: {
+        uint32_t tl = lv_strlen(mdemo_text);
+        mdemo_num(a, tl);
+        lvt_card_set(0, "KBD", "TXT", "", lvt_pal.primary, -1);
+        lvt_card_set(1, "LEN", a, "", lvt_pal.mid, (int32_t)(tl * 1000u / MDEMO_TEXT_MAX));
+        lvt_card_set(2, "", "", "", lvt_pal.dim, -1);
+        lvt_card_set(3, "", "", "", lvt_pal.dim, -1);
+        if (mdemo.dirty)
+            lv_label_set_text_static(mdemo.edit, mdemo_text);
         break;
     }
     }
@@ -484,6 +521,15 @@ static const ctl_slot_t DEMO_CONTROLS[] = {
     { ENC_K4,     P_COUNT, 0, 99, 1, 0, "K4", mdemo_k4 },
 };
 
+static int mdemo_btn(uint32_t id, uint32_t down)
+{
+    if (mdemo.screen == 7 && id == BTN_OCTUP && down) {
+        kbd_text_start("DEMO TEXT", mdemo_text, MDEMO_TEXT_MAX, 0, mdemo_kbd_done);
+        return 1;
+    }
+    return 0;
+}
+
 static int mdemo_key(uint32_t note, uint32_t vel)
 {
     mdemo.last_note = (uint8_t)note;
@@ -516,12 +562,14 @@ static const modd_page_t PAGE_DEMO = {
     .status = mdemo_status,
     .controls  = DEMO_CONTROLS,
     .ncontrols = 5,
+    .button = mdemo_btn,
     .key    = mdemo_key,
     .help_text =
         "SELECT  Next screen\n"
         "K1      Select / cursor\n"
         "K2      Character (EDIT)\n"
         "K1-K4   Values 0-99\n"
+        "OCT+    Keyboard (KBD)\n"
         "Keys    Last note (CARDS)",
 };
 

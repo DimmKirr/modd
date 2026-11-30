@@ -34,5 +34,6 @@
 #include "ui/shells/modd/controls.c"
 #include "ui/shells/modd/list.c"
 #include "ui/shells/modd/leds.c"
+#include "ui/shells/modd/kbd_text.c"
 #include "ui/shells/modd/shell.c"
 #include "ui/shells/modd/pages.c"

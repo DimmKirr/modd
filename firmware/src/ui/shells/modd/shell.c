@@ -145,6 +145,10 @@ static int shell_layer_knob(uint32_t id, int32_t clicks)
 static void shell_knob(uint32_t id, int32_t clicks)
 {
     const modd_page_t *p = nav_active();
+    if (nav_modal && nav_modal->knob && nav_modal->knob(id, clicks)) {
+        nav_dirty = 1;
+        return;
+    }
 #ifdef CONFIG_AUDIO_FELUCCA_STACK_INCLUDED
     if (shell_layer_knob(id, clicks))
         return;
@@ -256,6 +260,9 @@ static void shell_button(uint32_t id, uint32_t down)
     const modd_page_t *p;
     if (id >= BTN_COUNT)
         return;
+    if (nav_modal && nav_modal->button) {
+        if (nav_modal->button(id, down)) { nav_dirty = 1; return; }
+    }
     if (toast.kind == TOAST_ERROR && !down) {   /* the error is read: the release only clears it */
         toast_clear();
         return;
@@ -340,6 +347,9 @@ static void shell_button(uint32_t id, uint32_t down)
 static void shell_key(uint32_t note, uint32_t vel)
 {
     const modd_page_t *p;
+    if (nav_modal && nav_modal->key) {
+        if (nav_modal->key(note, vel)) { nav_dirty = 1; return; }
+    }
 #ifdef CONFIG_DOCK
     if (dock_active) {                          /* the module is the instrument while it runs */
         if (note >= 53u && note < 53u + 27u)
@@ -430,6 +440,7 @@ static void shell_init(void)
     lvt_styles_init();
     lvt_theme_apply();
     lvt_hints_init();
+    kbd_init_overlay();
     lvt_toast_init();
 }
 

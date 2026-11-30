@@ -40,6 +40,9 @@
 #ifdef CONFIG_LWIP
 #include "ui/shells/modd/page_weather.c"   /* any IP link: WiFi or USB */
 #endif
+#ifdef CONFIG_LLM
+#include "ui/shells/modd/page_llm.c"
+#endif
 #ifdef CONFIG_UDISK
 #include "ui/shells/modd/page_files.c"
 #include "ui/shells/modd/page_disk.c"
@@ -158,9 +161,12 @@ static void shell_register_pages(void)
     nav_register(&PAGE_TOOLS);
 #endif
 
-    /* VIEW_CONN (FX hold): weather + demo */
+    /* VIEW_CONN (FX hold): weather + LLM + demo */
 #ifdef CONFIG_LWIP
     nav_register(&PAGE_WEATHER);
+#endif
+#ifdef CONFIG_LLM
+    nav_register(&PAGE_LLM);
 #endif
 #ifdef CONFIG_PAGE_DEMO
     nav_register(&PAGE_DEMO);

@@ -120,6 +120,27 @@ config PAGE_DEMO
       The demo/test page in VIEW_CONN. Disable to remove it from
       the page cycle.
 
+choice
+    prompt "Text input method"
+    default KBD_PIANO
+    depends on UI_SHELL_MODD
+
+config KBD_PIANO
+    bool "Piano keys"
+    help
+      27 piano keys = 26 letters + space. Each note key types a character
+      directly. ALGO rotates layers (abc/ABC/123/sym), K1 moves cursor,
+      K2 scrolls charset at cursor, FX backspaces. Fast for touch-typists.
+
+config KBD_ENCODER
+    bool "Encoder scroll"
+    help
+      Text field only, no piano key visual. K1 moves cursor, K2 scrolls
+      through the charset at the cursor position. Simpler display, works
+      without note keys. ALGO rotates layers, FX backspaces.
+
+endchoice
+
 config LED_ANIM_FELUCCA
     bool "Felucca LED animations"
     default n
