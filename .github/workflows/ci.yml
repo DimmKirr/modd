@@ -180,27 +180,27 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: build-modd_core
-          path: .
+          path: build/modd_core
 
       - name: Download modd_felucca firmware
         uses: actions/download-artifact@v4
         with:
           name: build-modd_felucca
-          path: .
+          path: build/modd_felucca
 
       - name: Download modd open-toolchain firmware
         continue-on-error: true
         uses: actions/download-artifact@v4
         with:
           name: build-modd_core-open
-          path: .
+          path: build/modd_core-open
 
       - name: Download modd_core_emu open-toolchain firmware
         continue-on-error: true
         uses: actions/download-artifact@v4
         with:
           name: build-modd_core_emu-open
-          path: .
+          path: build/modd_core_emu-open
 
       - name: Package release bundle
         shell: bash

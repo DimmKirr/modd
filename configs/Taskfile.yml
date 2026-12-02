@@ -131,7 +131,7 @@ tasks:
         vars: { CLI_ARGS: '{{.CLI_ARGS}}' }
 
   test:usb_safety:
-    desc: "Build modd_core_emu, modd_core and felucca, then run the USB safety test (scans their binaries for the UBOOT SysEx key)"
+    desc: "Build modd_core_emu, modd_core and modd_felucca, then run the USB safety test (scans their binaries for the UBOOT SysEx key)"
     # Builds all three with the caller's toolchain (the USB safety scan doesn't
     # care which compiler produced the binary). The FWSC path uses TC_SUFFIX so
     # it matches whichever build ran.
@@ -141,7 +141,7 @@ tasks:
       - task: _build
         vars: { DEFCONFIG: modd_core }
       - task: _build
-        vars: { DEFCONFIG: felucca }
+        vars: { DEFCONFIG: modd_felucca }
     preconditions:
       - sh: test -f '{{.FM1_LIVE}}'
         msg: 'fm1-live not found at {{.FM1_LIVE}}. Build fm1-emu or set FM1_LIVE.'
