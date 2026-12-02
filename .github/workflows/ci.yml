@@ -131,12 +131,11 @@ jobs:
 
       - name: Install FM-1 SDK and compiler
         id: toolchain
-        if: ${{ matrix.toolchain == 'jieli' }}
         uses: dimmkirr/setup-fm1-toolchain@v1
 
       - name: Build firmware (${{ matrix.defconfig }})
         env:
-          JIELI_TOOLCHAIN: ${{ steps.toolchain.outputs.toolchain-path }}
+          JIELI_TOOLCHAIN: ${{ matrix.toolchain == 'jieli' && steps.toolchain.outputs.toolchain-path || '' }}
           AC79_SDK: ${{ steps.toolchain.outputs.sdk-path }}
           FIRMWARE_VERSION: ${{ inputs.firmware_version }}
         run: mise exec -- task --yes build -- --defconfig ${{ matrix.defconfig }}

@@ -6,7 +6,7 @@
 #define MODD_MIDI_H
 #include <stdint.h>
 
-#if !defined(CONFIG_MIDI_MELODEE) && !defined(CONFIG_MIDI_SLOOP)
+#if !defined(CONFIG_MIDI_MELODEE) && !defined(CONFIG_MIDI_SLOOP) && !defined(CONFIG_MIDI_FELUCCA)
 static int midi_follow(void) { return 0; }
 static uint32_t midi_leds(void) { return 0; }
 static int midi_lit(uint32_t ch) { (void)ch; return 0; }
