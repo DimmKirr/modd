@@ -164,15 +164,18 @@ typedef void (*tls_err_cb)(void *arg);
 
 /* ---- state --------------------------------------------------------------- */
 
-#define TLS_ST_IDLE      0
-#define TLS_ST_HANDSHAKE 1
-#define TLS_ST_READY     2
-#define TLS_ST_ERROR     3
+#define TLS_ST_IDLE          0
+#define TLS_ST_START_PENDING 1
+#define TLS_ST_HANDSHAKE     2
+#define TLS_ST_READY         3
+#define TLS_ST_ERROR         4
 
 /* Deferred-drive ring: TCP callbacks (WiFi task, 6 KB stack) push encrypted
  * bytes here; tls_poll() drains them through BearSSL from the services task
  * (16 KB stack) where the ECDHE point multiplication fits. */
 #define TLS_PENDING_SIZE 4096
+
+#define TLS_HOST_MAX 64
 
 static struct {
     uint8_t                 state;
@@ -187,6 +190,7 @@ static struct {
     uint8_t                 pending[TLS_PENDING_SIZE];
     volatile uint32_t       pending_wr;
     volatile uint32_t       pending_rd;
+    char                    start_host[TLS_HOST_MAX];
 } tls __attribute__((section(".pool_net")));
 
 /* ---- init / teardown ----------------------------------------------------- */
@@ -211,12 +215,40 @@ static const uint16_t tls_suites[] = {
     BR_TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256
 };
 
+/* Deferred start: http_connected_cb runs on the WiFi task (6 KB stack).
+ * BearSSL init + br_ssl_client_reset + tls_drive (ClientHello via tcp_write)
+ * stacked on top of lwIP's tcp_input overflows that stack.  Save the
+ * parameters here; tls_poll on the services task (16 KB) does the work. */
 static int tls_start(struct tcp_pcb *pcb, const char *host,
                      tls_done_cb on_ready, tls_data_cb on_data,
                      tls_err_cb on_error, void *arg)
 {
+    uint32_t i;
+    tls.pcb = pcb;
+    tls.on_ready = on_ready;
+    tls.on_data = on_data;
+    tls.on_error = on_error;
+    tls.cb_arg = arg;
+    for (i = 0; host[i] && i + 1 < TLS_HOST_MAX; i++)
+        tls.start_host[i] = host[i];
+    tls.start_host[i] = 0;
+    tls.state = TLS_ST_START_PENDING;
+    return 0;
+}
+
+static int tls_start_now(void)
+{
     uint8_t entropy[32];
+    char host[TLS_HOST_MAX];
     uint32_t seed, i;
+
+    struct tcp_pcb *pcb    = tls.pcb;
+    tls_done_cb on_ready   = tls.on_ready;
+    tls_data_cb on_data    = tls.on_data;
+    tls_err_cb  on_error   = tls.on_error;
+    void       *cb_arg     = tls.cb_arg;
+    for (i = 0; i < TLS_HOST_MAX; i++)
+        host[i] = tls.start_host[i];
 
     /* full zero: stale iobuf records from a prior connection confuse the
        engine's record parser on the second handshake */
@@ -279,7 +311,7 @@ static int tls_start(struct tcp_pcb *pcb, const char *host,
     tls.on_ready = on_ready;
     tls.on_data = on_data;
     tls.on_error = on_error;
-    tls.cb_arg = arg;
+    tls.cb_arg = cb_arg;
     tls.state = TLS_ST_HANDSHAKE;
 
     tls_drive();
@@ -447,6 +479,11 @@ static void tls_poll(void)
 {
     if (tls.state == TLS_ST_IDLE)
         return;
+    if (tls.state == TLS_ST_START_PENDING) {
+        if (tls_start_now() != 0 && tls.on_error)
+            tls.on_error(tls.cb_arg);
+        return;
+    }
     if (tls.pending_rd != tls.pending_wr)
         tls_feed_pending();
     tls_drive();
