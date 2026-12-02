@@ -243,7 +243,7 @@ tasks:
     silent: true
     deps:
       - task: build
-        vars: { CLI_ARGS: '' }   # flash's own -- args are for fm1_install.py, not build.py
+        vars: { CLI_ARGS: '{{if contains "--force" .CLI_ARGS}}--force{{end}}' }
     vars:
       FIRMWARE: '{{.FIRMWARE | default (printf "%s/modd.fwsc" .BUILD_DIR)}}'
       DEBUG: '{{.DEBUG | default "true"}}'

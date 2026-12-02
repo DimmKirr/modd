@@ -178,7 +178,19 @@ tools/
 
 ## Toolchain
 
-- **Compiler**: JieLi clang 4.0.1 for pi32v2 (proprietary target, x86-64 binary). The build/test environment must have **one of**: (1) x86-64 architecture (native), (2) `qemu-x86_64` (user-mode emulation), or (3) Rosetta/binfmt_misc (Apple-silicon VMs). Runner selection is automatic: native on x86-64 Linux; on other Linux, `task build` tests the ld.so runner with an actual compile and falls back to `qemu-x86_64` if it segfaults; otherwise Docker (macOS, or `JIELI_DOCKER=1`). The vendor build shim (`.scratch/tools/vendor-build/tc-shim.sh`) follows the same logic. The non-native Linux runners need x86-64 glibc/libstdc++, looked up in this order: `JIELI_X86_GLIBC`/`JIELI_X86_STDCPP` (the `flake.nix` dev shell exports both on aarch64), `~/.fm1-toolchain/x86libs`, then the first match in the nix store.
+- **Compiler**: JieLi clang 4.0.1 for pi32v2 (proprietary target, x86-64 binary). Runner selection is automatic (`_pick_runner` in `tools/build/build.py`), first match wins:
+  1. Native x86-64 Linux: runs directly.
+  2. Other Linux with x86-64 glibc: runs through an explicit `ld-linux-x86-64.so.2` invocation (works with Rosetta, binfmt_misc, or any kernel that handles x86-64 ELFs). Falls back to `qemu-x86_64` if the ld.so test compile segfaults.
+  3. macOS with `qemu-x86_64`: runs via user-mode QEMU.
+  4. Otherwise (or `JIELI_DOCKER=1`): runs in a `linux/amd64` Docker container.
+
+  To run x86-64 toolchain binaries manually on aarch64 Linux (objdump, nm, etc.), use the same explicit ld.so pattern:
+  ```
+  LD_LIBRARY_PATH=~/.fm1-toolchain/x86libs/lib \
+    ~/.fm1-toolchain/x86libs/lib/ld-linux-x86-64.so.2 \
+    ~/.fm1-toolchain/toolchain/common/bin/objdump -d build/modd/modd.elf
+  ```
+  The vendor build shim (`.scratch/tools/vendor-build/tc-shim.sh`) follows the same logic. The non-native Linux runners need x86-64 glibc/libstdc++, looked up in this order: `JIELI_X86_GLIBC`/`JIELI_X86_STDCPP` (the `flake.nix` dev shell exports both on aarch64), `~/.fm1-toolchain/x86libs`, then the first match in the nix store.
 - **Two toolchains**: Hardware defconfigs (modd, felucca) default to JieLi clang 4.0.1 (x86-64 binary, `build/<defconfig>/`). Emulator defconfigs (modd_emu) default to the open pi32v2 LLVM toolchain (`jvitkauskas/pi32v2-llvm`, clang + `ld.lld`, native binaries, `build/<defconfig>-open/`; release pinned by `OPEN_TOOLCHAIN_VERSION` in `Taskfile.yml`). `USE_OPEN_TOOLCHAIN=1` or `=0` in the shell overrides either default. CI and releases use JieLi. Paths in this file written as `build/<defconfig>/` mean the directory of the toolchain in use. Flashing an open-toolchain image needs `OPEN_TOOLCHAIN_FLASH_OK=1`: the open build boots on a real FM-1 (2026-11-20) but hardware smoke checks are not done. See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#toolchains-open-default-and-jieli).
 - **Finding the toolchain**: `task build` sets `JIELI_TOOLCHAIN` and `AC79_SDK` automatically and downloads the toolchain if missing. In CI, `dimmkirr/setup-fm1-toolchain@v1` handles the same setup.
 - **Toolchain paths** (check in order):
@@ -192,7 +204,7 @@ tools/
       pi32v2/bin/       # clang, ld, ar, cc, LLVMgold.so
       common/bin/       # objdump, objcopy
     AC79_SDK/           # AC79_SDK points here (SDK headers, libs, linker scripts)
-    x86libs/            # x86-64 glibc/libstdc++ for qemu/Rosetta runners
+    x86libs/            # x86-64 glibc/libstdc++ for ld.so and qemu runners
   ```
 - **Target**: AC791N dual-core MCU, bare-metal, no OS
 - **Audio**: 44.1kHz stereo, 128-sample half-buffer DMA, I2S codec
