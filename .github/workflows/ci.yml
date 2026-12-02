@@ -264,10 +264,16 @@ jobs:
           } > "$notes"
 
           assets=()
-          idx=0
           for screenshot in "${screenshots[@]}"; do
-            idx=$((idx + 1))
-            asset_name="screenshot-${idx}.png"
+            # Build a stable asset name from the module and screenshot filename:
+            #   tests/results/<stamp>-<run>/<module>/screenshots/<NN_name>.png
+            #   → <module>--<NN_name>.png
+            # so links survive test-order and test-count changes across runs.
+            rel="${screenshot#tests/results/}"          # drop prefix
+            rel="${rel#*/}"                             # drop <stamp>-<run>/
+            module="${rel%%/screenshots/*}"             # <module> (may contain /)
+            base="$(basename "$screenshot")"            # <NN_name>.png
+            asset_name="${module//\//_}--${base}"       # slashes → underscores
             assets+=("$screenshot#$asset_name")
             {
               echo "![${asset_name}]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$tag/$asset_name)"
