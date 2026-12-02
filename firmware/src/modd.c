@@ -1534,8 +1534,10 @@ static void fm1_main(void)
 
 
     scales_init();
+#ifndef CONFIG_MIDI_FELUCCA
     midi_routing_init();
     midi_clock_init();
+#endif
     seq_init();
 #ifdef CONFIG_MODULATION
     mod_init();
