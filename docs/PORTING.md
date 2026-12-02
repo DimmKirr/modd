@@ -26,7 +26,7 @@ Every layer of a build is in one of seven classes. Say the class in the ticket, 
 |-------|---------|------------------|
 | INCLUDED | the upstream file is `#include`d unchanged; glue is in an adapter or wrapper | yes |
 | HOSTED | the upstream file is `#include`d unchanged; a wrapper provides stubs for a few circular deps the file calls back into (the HOST strategy) | yes, with the stubs named |
-| PATCHED | the upstream file is `#include`d through a build-time copy with an approved patch from `patches/<upstream>/` applied (a hook only); `firmware/upstream/` is unchanged | yes, with the patch named |
+| PATCHED | the upstream file is `#include`d through a build-time copy with an approved patch from `firmware/patches/<upstream>/` applied (a hook only); `firmware/upstream/` is unchanged | yes, with the patch named |
 | COPIED | a copy of the upstream file lives in `firmware/src/` and is edited there | no: needs the user's approval |
 | REDUCED | a copy with features removed to fit modd's types | no: needs the user's approval |
 | REWRITTEN | the behaviour is re-created by hand in new modd code | no: needs the user's approval |
@@ -80,7 +80,7 @@ Go down this list and stop at the first step that works. Each step is tried only
 | 2 | Rename what clashes, for the span of the include (`#define x up_x` ... `#undef x`) | wrapper | INCLUDED | `eng_adpcm_modd.c` above |
 | 3 | Supply what the file expects from its includer: a macro, a switch, a type with the fields it reads, a function it calls | wrapper, or `firmware/contracts/modd_*.h` when a second file will need it | INCLUDED | `fx_unit_sloop_insert_modd.c` (the parameter record, the ids, the dry-copy arrays) |
 | 4 | The file needs a helper from its own upstream that clashes with one modd already has: include that upstream's helper file too, every shared name renamed for the span of the include | a wrapper of its own | INCLUDED | `firmware/ports/optimist/effects/dsp_optimist_modd.c` (Optimist's `dsp.c` beside Felucca-Engines' `dsp.c`, 17 names renamed) |
-| 5 | A constant or a hook the file fixes with a plain `#define`: a patch | `patches/<upstream>/` | PATCHED | `patches/felucca/0001-buffer-sizes-from-config.patch` |
+| 5 | A constant or a hook the file fixes with a plain `#define`: a patch | `firmware/patches/<upstream>/` | PATCHED | `firmware/patches/felucca/0001-buffer-sizes-from-config.patch` |
 | 6 | Stop and report the blocker; ask for a fork by file name | the ticket | none | see the stop rule below |
 
 Never between 4 and 6: a few lines copied "because it is only a helper". A 3-line copy of Optimist's `glide_next` was made that way on 2026-11-23 and removed again with step 4.
@@ -89,7 +89,7 @@ Never between 4 and 6: a few lines copied "because it is only a helper". A 3-lin
 
 A patch is for what no adapter can reach: a size or a switch that upstream writes as a plain `#define` (no `#ifndef`), so that a `#define` before the include does nothing. The user approved the mechanism on 2026-11-23 as a fallback, and approves each patch by upstream file name. Class PATCHED: the file is still included from its upstream path, through a patched copy.
 
-How it works: `firmware/upstream/` is never edited. `task build` runs `task vendor:patch` after `task vendor:ensure`. It copies the files a patch touches to `build/<defconfig>[-open]/gen/patched/upstream/<name>/`, applies `patches/<name>/NNNN-*.patch` there in file-name order with `git apply` (strict: a hunk that does not fit stops the build), and the build puts that directory first on the include path. The wrapper's `#include "upstream/felucca/firmware/src/fx.c"` does not change. The series is applied to pristine files on every run; there is no "already applied" state.
+How it works: `firmware/upstream/` is never edited. `task build` runs `task vendor:patch` after `task vendor:ensure`. It copies the files a patch touches to `build/<defconfig>[-open]/gen/patched/upstream/<name>/`, applies `firmware/patches/<name>/NNNN-*.patch` there in file-name order with `git apply` (strict: a hunk that does not fit stops the build), and the build puts that directory first on the include path. The wrapper's `#include "upstream/felucca/firmware/src/fx.c"` does not change. The series is applied to pristine files on every run; there is no "already applied" state.
 
 What a patch may contain:
 
@@ -102,13 +102,13 @@ The first patch is the worked example: Felucca's delay, chorus and slicer buffer
 
 1. Show that steps 1 to 4 above cannot do it. Quote the upstream line (`#define DLY_LEN 65536u`, `fx.c:5`) and why a `#define` before the include fails (upstream redefines it).
 2. Ask the user for the patch by file name and by what it changes: "may I patch Felucca `firmware/src/fx.c` and `slicer.c`: `#ifndef` around `DLY_LEN`, `CHO_LEN`, `SL_LEN`, nothing else?". No approval, no patch.
-3. Write the diff on a copy outside the vendored tree and add the header (`Description`, `Approved-by`, `Forwarded`, `Applies-to` with the commit from `vendir.lock.yml`). Commands and the header format: [patches/README.md](../patches/README.md). Save as `patches/<upstream>/NNNN-<what>.patch`; the number is the order.
+3. Write the diff on a copy outside the vendored tree and add the header (`Description`, `Approved-by`, `Forwarded`, `Applies-to` with the commit from `vendir.lock.yml`). Commands and the header format: [firmware/patches/README.md](../firmware/patches/README.md). Save as `firmware/patches/<upstream>/NNNN-<what>.patch`; the number is the order.
 4. Add the Kconfig symbols that carry the values, defaults equal to upstream's (`FELUCCA_DLY_LEN`, `FELUCCA_CHO_LEN`, `FELUCCA_SL_LEN` in `kconf/audio.kconfig`). Put limits upstream relies on into `range` and the help text.
 5. In the wrapper, define the constants from Kconfig before the include, and assert what upstream assumes about them (`core/felucca/params.c`: `#define DLY_LEN (CONFIG_FELUCCA_DLY_LEN + 0u)` and a `_Static_assert` that it is a power of two, because upstream masks with `DLY_LEN - 1u`).
 6. Add the PATCHED row to `docs/UPSTREAM_ORIGINS.md` (the patch file, the upstream files, who approved, when).
 7. Check it:
    - `task vendor:patches:check`: header complete, commit matches the lock, the series applies.
-   - Byte identity: build once with the patch and default values and once with `patches/` moved away, both with a fixed `FIRMWARE_VERSION` (the default version string holds the build time); the two `body.bin` must be equal.
+   - Byte identity: build once with the patch and default values and once with `firmware/patches/` moved away, both with a fixed `FIRMWARE_VERSION` (the default version string holds the build time); the two `body.bin` must be equal.
    - The hook: one build with a changed value, read the memory report (`DLY_LEN` 32768: `dly_buf` 128.0K to 64.0K), run the routine test, then put the defconfig back.
    - `task test:unit` (`tests/build/patches_test.py`, `tests/build/upstream_origin_test.py`).
 8. Report the class as PATCHED and paste the patch text into the ticket.
@@ -118,7 +118,7 @@ The first patch is the worked example: Felucca's delay, chorus and slicer buffer
 - After `task vendor:sync` moved a pin, run `task vendor:patches:check`. It fails when `Applies-to` names another commit than `vendir.lock.yml`, or when a hunk no longer fits. Read the patch against the new upstream file, regenerate the diff, update `Applies-to`. Do not edit hunks by hand to make them fit.
 - If upstream took the hook, delete the patch, its row and nothing else: the Kconfig symbols and the wrapper lines keep working.
 - CI runs the check in the `test` job. The build stops with "the patched upstream tree is not current" when the copy is missing or stale; `task build` repairs it, `python tools/build/patches.py` by hand is for experiments only.
-- `vendor:patch` reruns when `patches/**/*.patch` or `vendir.lock.yml` changed (one cache entry per defconfig and toolchain). Every build applies every upstream's series, also for upstreams it does not include.
+- `vendor:patch` reruns when `firmware/patches/**/*.patch` or `vendir.lock.yml` changed (one cache entry per defconfig and toolchain). Every build applies every upstream's series, also for upstreams it does not include.
 
 ### When the include does not compile: stop rule
 
@@ -164,7 +164,7 @@ Do not copy an upstream file into firmware/src. Do not trim it. Do not re-create
 its behaviour in new code.
 Order of attempts: include as is; rename what clashes around the include; supply
 what the file expects in the wrapper or adapter; include the upstream's own helper
-file renamed beside modd's; only then a patch (patches/<upstream>/NNNN-*.patch: a
+file renamed beside modd's; only then a patch (firmware/patches/<upstream>/NNNN-*.patch: a
 hook such as #ifndef around a constant, value from Kconfig, approved by the user by
 file name, class PATCHED; steps in docs/PORTING.md "Add a patch, step by step").
 Never edit firmware/upstream/. Never copy "just a helper".
@@ -181,7 +181,7 @@ REDUCED / REWRITTEN / OTHER UPSTREAM) and every upstream line you changed or lef
 2. Which adapter contract does it plug into (`firmware/contracts/modd_*.h`)?
 3. What does the include fail on? Compile it and quote the first errors.
 4. Has the user approved a fork of this file? The default answer is no.
-5. Does `patches/<upstream>/` already hold a series for this upstream? Read it: the hook you need may exist, and your include gets the patched copy.
+5. Does `firmware/patches/<upstream>/` already hold a series for this upstream? Read it: the hook you need may exist, and your include gets the patched copy.
 
 ### Forks in the tree today
 

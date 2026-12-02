@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
 # Copyright (C) 2026 Dmitry Kireev (@DimmKirr)
-"""Upstream patch series: patches/<upstream>/NNNN-*.patch applied to a copy, never to the vendored tree.
+"""Upstream patch series: firmware/patches/<upstream>/NNNN-*.patch applied to a copy, never to the vendored tree.
 
     patches.py apply --out DIR [--upstream NAME ...]
         For each upstream with patches (all of them, or the named ones): copy the files its patches
@@ -14,7 +14,7 @@
         Every patch parses, has its header fields, names the commit vendir.lock.yml pins, and
         applies cleanly to the vendored tree (in a temp dir). Exit 1 on any failure.
 
-The rules for writing a patch are in patches/README.md. build.py puts DIR first on the include path,
+The rules for writing a patch are in firmware/patches/README.md. build.py puts DIR first on the include path,
 so `#include "upstream/felucca/firmware/src/fx.c"` finds the patched copy; the files a patch does
 not touch are found in the vendored tree (include_dirs gives the fallback directories).
 """
@@ -32,7 +32,7 @@ from pathlib import Path
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
-PATCHES = ROOT / 'patches'
+PATCHES = ROOT / 'firmware' / 'patches'
 UPSTREAM = ROOT / 'firmware' / 'upstream'
 LOCK = ROOT / 'vendir.lock.yml'
 
@@ -60,7 +60,7 @@ class Patch:
 
     @property
     def label(self):
-        return f'patches/{self.upstream}/{self.name}'
+        return f'firmware/patches/{self.upstream}/{self.name}'
 
 
 def parse_header(text):
@@ -106,19 +106,19 @@ def parse_files(text, label='patch'):
 def parse_patch(path, upstream=None):
     path = Path(path)
     upstream = upstream or path.parent.name
-    label = f'patches/{upstream}/{path.name}'
+    label = f'firmware/patches/{upstream}/{path.name}'
     if not NAME_RE.match(path.name):
         raise PatchError(f'{label}: file name must be NNNN-<what>.patch')
     text = path.read_text(encoding='utf-8')
     header = parse_header(text)
     missing = [k for k in REQUIRED if not header.get(k)]
     if missing:
-        raise PatchError(f'{label}: header lacks {", ".join(missing)} (see patches/README.md)')
+        raise PatchError(f'{label}: header lacks {", ".join(missing)} (see firmware/patches/README.md)')
     return Patch(path, upstream, header, parse_files(text, label))
 
 
 def series(patches_dir=PATCHES, only=None):
-    """{upstream: [Patch, ...]} in name order, for each patches/<upstream>/ directory."""
+    """{upstream: [Patch, ...]} in name order, for each firmware/patches/<upstream>/ directory."""
     out = {}
     patches_dir = Path(patches_dir)
     if not patches_dir.is_dir():
@@ -179,7 +179,7 @@ def _git_apply(cwd, patch):
     if r.returncode:
         raise PatchError(f'{patch.label} does not apply to the vendored tree '
                          f'(git apply exit {r.returncode}):\n{r.stderr.strip()}\n'
-                         'Refresh the patch against the pinned commit (patches/README.md).')
+                         'Refresh the patch against the pinned commit (firmware/patches/README.md).')
 
 
 def apply_series(out, only=None, patches_dir=PATCHES, upstream_dir=UPSTREAM, lock=LOCK):
@@ -262,7 +262,7 @@ def check(only=None, patches_dir=PATCHES, upstream_dir=UPSTREAM, lock=LOCK):
                 problems.append(f'{p.label}: Applies-to must end in the full commit, "(<40 hex>)"')
             elif m.group(1) != sha:
                 problems.append(f'{p.label}: written for {m.group(1)}, vendir.lock.yml now pins {sha}. '
-                                'Re-read the patch against the new commit, refresh it (patches/README.md) '
+                                'Re-read the patch against the new commit, refresh it (firmware/patches/README.md) '
                                 'and update Applies-to.')
     for name, ps in parsed.items():
         if not (Path(upstream_dir) / name).is_dir():

@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* Origin: keremimo/melodee firmware/src/ota.c @ v1.6.1 (165d177a)
  * Wrapper: the M-UPGRADE updater is the upstream file, included through the patched copy
- * (patches/melodee/0002-ota-build-hooks.patch; class PATCHED). modd supplies the staging area (flash map),
+ * (firmware/patches/melodee/0002-ota-build-hooks.patch; class PATCHED). modd supplies the staging area (flash map),
  * the package identity and boot tag, the pool-placed scratch and decode buffers, and drops the
  * pinned m-bootloader installer path. The hooks ota_wire_send .. ota_commit are in adapters/modd_ota.h. */
 #include "fm1_flash_map.h"                       /* FLASH_OTA_LO / FLASH_OTA_LEN */

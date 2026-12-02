@@ -7,7 +7,7 @@ Sometimes that is not enough. An upstream file may fix a value in a way nothing 
 ## What is in here
 
 ```
-patches/
+firmware/patches/
   README.md            this file
   felucca/
     0001-buffer-sizes-from-config.patch
@@ -91,7 +91,7 @@ cp -r /tmp/p/a/. /tmp/p/b/ && $EDITOR /tmp/p/b/firmware/src/<file>.c
 (cd /tmp/p && git diff --no-index a b) | sed -e 's#a/a/#a/#' -e 's#b/b/#b/#' > body.diff   # paths relative to the upstream root: a/firmware/src/<file>.c
 ```
 
-Put the header above `body.diff` and save it as `patches/<name>/NNNN-<what>.patch`. Then:
+Put the header above `body.diff` and save it as `firmware/patches/<name>/NNNN-<what>.patch`. Then:
 
 1. Kconfig symbols for the values, defaults equal to upstream's; limits upstream relies on in `range` and the help text.
 2. In the wrapper, define the constants from Kconfig before the include and `_Static_assert` what upstream assumes about them.
@@ -106,7 +106,7 @@ After `task vendor:sync` moved a pin, run `task vendor:patches:check`: it fails 
 
 - `task build` (and `task modd:build:<defconfig>`) runs `task vendor:patch` after `task vendor:ensure`. It runs `tools/build/patches.py apply --out build/<defconfig>[-open]/gen/patched`: for each upstream with patches, copy the touched files to `<out>/upstream/<name>/<path>` from the pristine tree, then `git apply` the series there (strict, no fuzz; it fails and names the patch and hunk). Always from the pristine files, so there is no "already applied" state.
 - `<out>/stamp.json` records the pin, each patch's hash and each pristine file's hash. `build.py` stops when the stamp is missing or stale, and puts `<out>` first on the include path, so `#include "upstream/felucca/firmware/src/fx.c"` finds the copy. Upstream files include their neighbours by bare name (`fx.c`: `#include "perform.c"`); the copy has only the patched files, so the vendored source directory of each patched file is searched last.
-- `vendor:patch` reruns only when `patches/**` or `vendir.lock.yml` changed, or its output is missing (one cache entry per defconfig and toolchain). `task vendor:patches:check` also runs in CI.
+- `vendor:patch` reruns only when `firmware/patches/**` or `vendir.lock.yml` changed, or its output is missing (one cache entry per defconfig and toolchain). `task vendor:patches:check` also runs in CI.
 - `python tools/build/patches.py apply|verify|check` is the tool; run it through `uv run`, outside a build only for experiments.
 
 ## Do not

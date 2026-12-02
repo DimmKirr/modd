@@ -46,7 +46,7 @@ config FELUCCA_DLY_LEN
     range 4096 65536
     default 65536
     help
-      DLY_LEN of upstream's fx.c, set through patches/felucca/0001. The
+      DLY_LEN of upstream's fx.c, set through firmware/patches/felucca/0001. The
       delay line is DLY_LEN * 2 bytes of the pool (65536 = 128 KB, 1.49 s
       at 44.1 kHz). Must be a power of two: the code masks with LEN - 1.
       Halving it halves the longest delay time and frees half of the bytes
@@ -59,7 +59,7 @@ config FELUCCA_CHO_LEN
     range 512 8192
     default 2048
     help
-      CHO_LEN of upstream's fx.c (patches/felucca/0001). 2048 = 4 KB.
+      CHO_LEN of upstream's fx.c (firmware/patches/felucca/0001). 2048 = 4 KB.
       Power of two. A shorter line limits the chorus depth and rate.
       The default is upstream's value.
 
@@ -70,7 +70,7 @@ config FELUCCA_SL_LEN
     range 2048 16384
     default 4096
     help
-      SL_LEN of upstream's slicer.c (patches/felucca/0001). The slicer
+      SL_LEN of upstream's slicer.c (firmware/patches/felucca/0001). The slicer
       keeps SL_LEN samples for each of the 4 tracks (4096 = 8 KB a
       track, 186 ms); the FX hold layer's loop buffer (perform.c) is the
       same memory. Power of two, at least 2048 (the OCT UP / DN delay

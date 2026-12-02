@@ -14,7 +14,7 @@ modd is a modular firmware framework for the M-VAVE FM-1 synthesizer (JieLi AC79
 - A port step produces adapter code (`firmware/contracts/modd_*.h`), a thin `<name>_modd.c` wrapper, a Kconfig symbol and an `#include` of the upstream file from `firmware/upstream/`. Anything else is not a port step.
 - Stop rule: if the include does not compile, name the blocker and fix the adapter, or stop and report. A fork needs the user's approval, asked for by file name.
 - Only INCLUDED and PATCHED count as ported. The other classes (COPIED, REDUCED, REWRITTEN, OTHER UPSTREAM) are named in every ticket and report.
-- When an adapter cannot reach it (a size upstream fixes with a plain `#define`), the next step is a patch, not a copy: `patches/<upstream>/NNNN-*.patch`, a hook only, value from Kconfig, approved by the user by file name, applied by the build to a copy (class PATCHED). Order of attempts and the steps: [docs/PORTING.md](docs/PORTING.md#what-to-try-in-order).
+- When an adapter cannot reach it (a size upstream fixes with a plain `#define`), the next step is a patch, not a copy: `firmware/patches/<upstream>/NNNN-*.patch`, a hook only, value from Kconfig, approved by the user by file name, applied by the build to a copy (class PATCHED). Order of attempts and the steps: [docs/PORTING.md](docs/PORTING.md#what-to-try-in-order).
 - `tests/build/upstream_origin_test.py` fails when a file with an `Origin:` line is not listed in `docs/UPSTREAM_ORIGINS.md` as a wrapper, a derived header or a fork with a recorded status.
 - Details, wording for tasks and the paste-in block: [docs/PORTING.md](docs/PORTING.md#the-rule-upstream-code-through-an-adapter-into-modd).
 
@@ -94,7 +94,7 @@ See [docs/COMPONENTS.md](docs/COMPONENTS.md) for full component map with diagram
 - **Module**: domain grouping (Audio, UI, MIDI, USB, WiFi, BLE, HAL, Storage, Boot, Debug)
 - **Component**: a specific thing within a module (FM6, Shell, Weather, Effects, OTA)
 - **Upstream**: whose source file a component includes (or, for the forks listed in `docs/UPSTREAM_ORIGINS.md`, was copied from): Felucca, Melodee, SLOOP, Optimist, FMLab; omit if native to modd
-- **Class**: how a layer relates to upstream code. INCLUDED (upstream file `#include`d unchanged), PATCHED (included through a build-time copy with an approved hook patch from `patches/`), COPIED (an edited copy in `firmware/src`), REDUCED (a copy with features removed), REWRITTEN (behaviour re-created by hand), OTHER UPSTREAM (another firmware's code fills the slot). Only INCLUDED and PATCHED count as ported
+- **Class**: how a layer relates to upstream code. INCLUDED (upstream file `#include`d unchanged), PATCHED (included through a build-time copy with an approved hook patch from `firmware/patches/`), COPIED (an edited copy in `firmware/src`), REDUCED (a copy with features removed), REWRITTEN (behaviour re-created by hand), OTHER UPSTREAM (another firmware's code fills the slot). Only INCLUDED and PATCHED count as ported
 
 ### Modules (bottom to top)
 
@@ -134,7 +134,6 @@ Each firmware defines different parameter counts and IDs. modd defines a `P_*` s
 Kconfig                     # root Kconfig (sources kconf/*.kconfig)
 kconf/                      # per-module Kconfig menus (not kconfig/ due to macOS case-insensitive FS)
 configs/                    # saved defconfigs per upstream preset
-patches/                    # patches/<upstream>/NNNN-*.patch: approved hooks in upstream files, applied by the build to a copy (patches/README.md)
 vendir.yml                  # pins for firmware/upstream/*, firmware/vendor/* and docs/lvgl (vendir.lock.yml = resolved SHAs)
 firmware/
   hal/                      # HAL headers (common + per-variant)
@@ -143,7 +142,8 @@ firmware/
     engines.c               # engine registry (conditional includes)
     net/                    # Network module: lwip_core.c (lwIP source list), lwipopts.h, net.c (init, tick, net_on_up), http.c
     dock/                   # fm1-dock module host: dock.c (slots, flash install, start/stop, ISR hook), dock_disk.c (USB disk source)
-  upstream/                 # vendored community firmwares, never edited (see vendir.yml); a hook is a patch in patches/, applied to a copy
+  patches/                  # patches/<upstream>/NNNN-*.patch: approved hooks in upstream files, applied by the build to a copy (patches/README.md)
+  upstream/                 # vendored community firmwares, never edited (see vendir.yml); a hook is a patch in firmware/patches/, applied to a copy
   vendor/                   # vendored libraries: lwIP, FatFs (see vendir.yml)
 tools/
   build/                    # build pipeline

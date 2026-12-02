@@ -69,7 +69,7 @@ tasks:
       - fm1-platform:download:sdk
       - fm1-platform:download:toolchain
       - vendor:ensure
-      # Applies patches/<upstream>/*.patch to a copy in this build's gen/ dir (runs after vendor:ensure:
+      # Applies firmware/patches/<upstream>/*.patch to a copy in this build's gen/ dir (runs after vendor:ensure:
       # vendor:patch depends on it). One copy per defconfig and toolchain, like the checksum below.
       - task: vendor:patch
         vars: { DEFCONFIG: '{{.DEFCONFIG}}', OUT: 'build/{{.DEFCONFIG}}{{._TC}}' }
@@ -94,7 +94,7 @@ tasks:
       - firmware/**/*
       - tools/build/build.py
       - tools/build/patches.py
-      - patches/**/*.patch
+      - firmware/patches/**/*.patch
       - tools/build/genconfig.py
       - tools/codegen/logo_convert.py
       - tools/codegen/gen_engine_tables.py

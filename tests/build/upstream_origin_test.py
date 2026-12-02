@@ -51,7 +51,7 @@ def _rows():
         path = cells[0].strip("`")
         if path in ("path", "Class") or set(path) <= set("-: "):
             continue
-        if not path.startswith(("firmware/", "patches/")):
+        if not path.startswith("firmware/"):
             continue
         rows[path] = {"class": cells[1], "upstream": cells[2], "status": cells[3], "note": cells[4]}
     return rows
@@ -85,8 +85,8 @@ def test_rows_are_well_formed():
             if f.is_file() and '#include "upstream/' not in f.read_text(errors="replace"):
                 bad.append(f'{path}: WRAPPER without an #include "upstream/ line')
         elif c == "PATCHED":
-            if not path.startswith("patches/") or not path.endswith(".patch"):
-                bad.append(f"{path}: a PATCHED row names a patches/<upstream>/NNNN-*.patch file")
+            if not path.startswith("firmware/patches/") or not path.endswith(".patch"):
+                bad.append(f"{path}: a PATCHED row names a firmware/patches/<upstream>/NNNN-*.patch file")
             if not PATCH_STATUS.match(r["status"]):
                 bad.append(f"{path}: PATCHED status {r['status']!r} must be 'approved: <who>, <date>, <reason>'")
         elif c == "FORK":
@@ -120,11 +120,11 @@ def test_upstream_includes_resolve_to_upstream_tree():
 
 
 def _patch_files():
-    return sorted((ROOT / "patches").glob("*/*.patch"))
+    return sorted((ROOT / "firmware" / "patches").glob("*/*.patch"))
 
 
 def test_every_patch_is_approved_and_listed():
-    """patches/<upstream>/*.patch: Approved-by and Forwarded in the header, a PATCHED row in UPSTREAM_ORIGINS.md."""
+    """firmware/patches/<upstream>/*.patch: Approved-by and Forwarded in the header, a PATCHED row in UPSTREAM_ORIGINS.md."""
     rows = _rows()
     bad = []
     for f in _patch_files():
@@ -141,7 +141,7 @@ def test_every_patch_is_approved_and_listed():
                 bad.append(f"{rel}: header has no {field}")
         if rows.get(rel, {}).get("class") != "PATCHED":
             bad.append(f"{rel}: no PATCHED row in docs/UPSTREAM_ORIGINS.md")
-    assert not bad, "\n".join(bad) + "\nA patch needs the user's approval by file name (patches/README.md). " + HELP
+    assert not bad, "\n".join(bad) + "\nA patch needs the user's approval by file name (firmware/patches/README.md). " + HELP
 
 
 def test_patch_rows_name_existing_patches():

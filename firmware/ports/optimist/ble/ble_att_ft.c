@@ -4,7 +4,7 @@
  * Origin: w0ts/optimist firmware/src/ble/ble_att.c @ v0.4 (7184726b)
  * Wrapper for the upstream Optimist ATT server with File Transfer GATT extension.
  * The upstream file is #included unchanged (through the patched copy from
- * patches/optimist/0002-ble-att-ft-hooks.patch); this wrapper defines the
+ * firmware/patches/optimist/0002-ble-att-ft-hooks.patch); this wrapper defines the
  * hook macros that add the FT service handles and BLE diagnostics. */
 #include "ble_diag.h"
 #include "ble_ft.h"

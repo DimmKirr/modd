@@ -39,7 +39,7 @@ def fake(tmp_path):
     (up / 'fake' / 'firmware' / 'src').mkdir(parents=True)
     (up / 'fake' / 'firmware' / 'src' / 'x.c').write_text(SRC)
     (up / 'fake' / 'firmware' / 'src' / 'y.c').write_text('untouched\n')
-    pd = tmp_path / 'patches' / 'fake'
+    pd = tmp_path / 'firmware' / 'patches' / 'fake'
     pd.mkdir(parents=True)
     work = tmp_path / 'work'
     work.mkdir()
@@ -47,7 +47,7 @@ def fake(tmp_path):
     lock = tmp_path / 'vendir.lock.yml'
     lock.write_text('apiVersion: vendir.k14s.io/v1alpha1\ndirectories:\n- contents:\n  - git:\n'
                     f'      sha: {SHA}\n    path: .\n  path: firmware/upstream/fake\n')
-    return {'root': tmp_path, 'up': up, 'pd': tmp_path / 'patches', 'lock': lock, 'patch': pd / '0001-guard.patch'}
+    return {'root': tmp_path, 'up': up, 'pd': tmp_path / 'firmware' / 'patches', 'lock': lock, 'patch': pd / '0001-guard.patch'}
 
 
 def _apply(fake, out='out'):
@@ -104,7 +104,7 @@ def test_failing_hunk_names_the_patch(fake):
     (fake['up'] / 'fake' / 'firmware' / 'src' / 'x.c').write_text('something else entirely\n')
     with pytest.raises(patches.PatchError) as e:
         _apply(fake)
-    assert 'patches/fake/0001-guard.patch does not apply' in str(e.value)
+    assert 'firmware/patches/fake/0001-guard.patch does not apply' in str(e.value)
     assert 'x.c' in str(e.value)
 
 

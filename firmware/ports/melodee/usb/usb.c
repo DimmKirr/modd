@@ -5,7 +5,7 @@
  * Origin: keremimo/melodee firmware/src/usb.c @ v1.6.1 (165d177a)
  *         https://github.com/keremimo/melodee/blob/165d177a425944f3d30b0b669255a6ed0050c3a5/firmware/src/usb.c */
 /* USB MIDI + device driver: the upstream file, included through the patched copy
- * (patches/melodee/0003-usb-midi-build-hooks.patch; class PATCHED). modd supplies, through the hooks, the
+ * (firmware/patches/melodee/0003-usb-midi-build-hooks.patch; class PATCHED). modd supplies, through the hooks, the
  * USB strings, modd's HAL header and ep0buf (shared with the host stack), the USB event log, the identity
  * handshake, the settings-reset SysEx and the debug-DAP SysEx channel. */
 

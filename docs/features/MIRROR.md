@@ -25,7 +25,7 @@ of flash for the page. No framebuffer.
 | `firmware/src/rpc/rpc_ws.c` | modd | `ws_send_bin()`, binary frames |
 | `firmware/src/rpc/rpc_server.c` | modd | Routes binary frames to `mirror_ws_recv()` |
 | `firmware/src/rpc/mirror_page.h` | modd, decoder based on fm1-base `web/mirror/index.html` | The viewer, one C string, route `/api/mirror` in `api_ctl.c` |
-| `patches/melodee/0001-lcd-debug-framebuffer-hooks.patch` | PATCHED | Calls `mirror_blit` / `mirror_fill` from `lcd_blit` / `lcd_fill` |
+| `firmware/patches/melodee/0001-lcd-debug-framebuffer-hooks.patch` | PATCHED | Calls `mirror_blit` / `mirror_fill` from `lcd_blit` / `lcd_fill` |
 
 Because the hook is in `lcd_blit` / `lcd_fill`, every shell that draws through that LCD driver is
 mirrored, not only the LVGL one.

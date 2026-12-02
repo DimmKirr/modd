@@ -778,7 +778,7 @@ def build(dry_run=False):
     if 'TLS' in enabled:
         flags.extend(bearssl_flags())
 
-    # Upstream patch series (patches/<upstream>/, docs/PORTING.md "Patches"): `task vendor:patch` copies
+    # Upstream patch series (firmware/patches/<upstream>/, docs/PORTING.md "Patches"): `task vendor:patch` copies
     # the patched files to GEN/patched/upstream/<name>/. That directory goes first on the include path, so
     # #include "upstream/<name>/..." finds the patched copy; the files a patch does not touch (fx.c includes
     # perform.c by bare name) are found in the vendored directory, searched last. A missing or stale copy

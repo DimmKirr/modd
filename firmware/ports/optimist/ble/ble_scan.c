@@ -3,7 +3,7 @@
  * Wrapper for the upstream Optimist BLE scanner (CONFIG_BLE, BLE_CENTRAL).
  * Origin: w0ts/optimist firmware/src/ble/ble_scan.c @ v0.4 (7184726b)
  * The upstream file is #included unchanged (through the patched copy from
- * patches/optimist/0001-ble-scan-hid-hooks.patch); this wrapper defines the
+ * firmware/patches/optimist/0001-ble-scan-hid-hooks.patch); this wrapper defines the
  * hook macros that add HID service detection when MODD_BLE_HID is set.
  * Fixes: upstream's ble_ad_parse and ble_name_is_fm1 are restored (the fork
  * had removed them, leaving a latent undefined-symbol bug). */

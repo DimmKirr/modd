@@ -57,7 +57,7 @@ commits when missing; `task vendor:sync` re-resolves the pins. The release
 workflow packs the fetched trees into `modd-source.tar.gz` so the corresponding
 source is complete. Vendored files are never edited: modd adapts them through
 `firmware/contracts/` and project-owned config headers. The one exception is
-the approved patch series in `patches/` (hooks only, listed in
+the approved patch series in `firmware/patches/` (hooks only, listed in
 `docs/UPSTREAM_ORIGINS.md`): `task build` applies it to a copy under
 `build/<defconfig>/gen/patched/`, not to the vendored tree.
 
