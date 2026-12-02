@@ -4,7 +4,7 @@
 """Memory report of a linked build: every region, what fills it, the budgets the linker script
 sets, the stacks, and the largest objects.
 
-    uv run python tools/build/mem_report.py build/modd [-n 8]
+    uv run python tools/build/mem_report.py build/modd_core [-n 8]
 
 build.py prints it after every link; `task build:size-check` (run by `task flash`) prints it for
 the last build of a defconfig. It reads build/<defconfig>/modd.map (regions, output sections,
@@ -418,7 +418,7 @@ def report(build_dir, n=8):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
-    ap.add_argument('build_dir', nargs='?', default='build/modd', help='build/<defconfig> (default build/modd)')
+    ap.add_argument('build_dir', nargs='?', default='build/modd_core', help='build/<defconfig> (default build/modd_core)')
     ap.add_argument('-n', type=int, default=8, help='largest objects listed per region (default 8)')
     args = ap.parse_args(argv)
     if not (Path(args.build_dir) / 'modd.map').exists():

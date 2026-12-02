@@ -23,9 +23,9 @@ names flags without them, that class is skipped.
 wifi_need.c's need tracking is compiled only with CONFIG_WIFI_IN_SHARED_POOL; without it the
 radio comes up at boot when the setting is on and stays up (no "wifi: activate" /
 "wifi: deactivate"). TestWifiOffOn and TestWifiEthernet test the need tracking and are skipped
-on a firmware built without that symbol (modd_emu has it off).
+on a firmware built without that symbol (modd_core_emu has it off).
 
-Run: build/modd_emu/modd.fwsc (task modd:build:modd_emu) then
+Run: build/modd_core_emu/modd.fwsc (task modd:build:modd_core_emu) then
     pytest tests/wifi/api_wifi_need_test.py -v
 """
 import re
@@ -318,7 +318,7 @@ class TestWifiOffAtBoot(WifiNeedCase):
     ethernet is up, so the radio is still not needed and nothing starts.
 
     Not covered here: the first wifi_init() after such a boot, with the join. It needs the
-    ethernet link gone, and modd_emu has CONFIG_USB_NET_AUTO (the ETHERNET row cannot switch it
+    ethernet link gone, and modd_core_emu has CONFIG_USB_NET_AUTO (the ETHERNET row cannot switch it
     off), while over WiFi alone the panel cannot open Settings (HOME hold is longer than the 100 ms
     a --cdp press lasts). wifi_poll() bringing the radio up from "never initialised" is in
     tests/wifi/wifi_power_test.c; the join after a re-init is in TestWifiOffOn."""

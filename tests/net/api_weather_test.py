@@ -5,7 +5,7 @@
 
 Replaces the online half of the browser e2e_weather_test.py. fm1-live gives the
 firmware a USB ethernet adapter and a NAT to the internet (--usb ethernet
---net internet); the modd_emu build has CONFIG_WEATHER with a fixed
+--net internet); the modd_core_emu build has CONFIG_WEATHER with a fixed
 location, so it asks api.open-meteo.com directly. The page is reached and
 left over HTTP (/modd/wx and the HOME button through /api/input); the data
 comes from the page's own state (/api/page), the proof of the open-meteo

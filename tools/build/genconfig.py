@@ -153,7 +153,7 @@ def main():
     if args.outdir:
         out = Path(args.outdir)
     else:
-        dc = args.defconfig or 'modd'
+        dc = args.defconfig or 'modd_core'
         out = ROOT / 'build' / dc / 'gen'
     out.mkdir(parents=True, exist_ok=True)
 

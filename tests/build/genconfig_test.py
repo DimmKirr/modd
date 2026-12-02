@@ -46,7 +46,7 @@ def test_genconfig_writes_header():
     assert genconfig.exists(), f'{genconfig} is missing'
     out = _outdir('header_modd')
     r = subprocess.run(
-        [sys.executable, str(genconfig), '--defconfig', 'modd',
+        [sys.executable, str(genconfig), '--defconfig', 'modd_core',
          '--outdir', str(out)],
         capture_output=True, text=True, cwd=str(ROOT))
     assert r.returncode == 0, r.stderr
@@ -75,7 +75,7 @@ def test_genconfig_writes_manifest():
     assert genconfig.exists(), f'{genconfig} is missing'
     out = _outdir('manifest_modd')
     r = subprocess.run(
-        [sys.executable, str(genconfig), '--defconfig', 'modd',
+        [sys.executable, str(genconfig), '--defconfig', 'modd_core',
          '--outdir', str(out)],
         capture_output=True, text=True, cwd=str(ROOT))
     assert r.returncode == 0, r.stderr
@@ -115,7 +115,7 @@ def test_defconfig_loads(name):
 # -- component manifest assertions per defconfig --
 
 EXPECTED_COMPONENTS = {
-    'modd': sorted([
+    'modd_core': sorted([
         'audio', 'audio-core:melodee', 'boot:melodee', 'debug-log', 'effects:melodee',
         'engine:analog', 'engine:fm6', 'engine:lofi', 'engine:noise', 'engine:trio', 'flash',
         'input', 'midi:melodee', 'mod:melodee', 'modulation', 'net:lwip', 'ota',
@@ -198,7 +198,7 @@ def test_lwip_is_selectable_without_wifi():
 
 def test_wifi_lwip_selects_lwip():
     """Enabling the WiFi link on lwIP pulls the stack in."""
-    k = _kconfig_with('modd_defconfig')
+    k = _kconfig_with('modd_core_defconfig')
     assert k.syms['WIFI_LWIP'].str_value == 'y'
     assert k.syms['LWIP'].str_value == 'y'
 
@@ -208,7 +208,7 @@ def test_wifi_defconfig_manifest_gains_net_lwip():
     out = _outdir('manifest_modd_wifi')
     r = subprocess.run(
         [sys.executable, str(ROOT / 'tools' / 'build' / 'genconfig.py'),
-         '--defconfig', 'modd', '--outdir', str(out)],
+         '--defconfig', 'modd_core', '--outdir', str(out)],
         capture_output=True, text=True, cwd=str(ROOT))
     assert r.returncode == 0, r.stderr
     import json
@@ -247,7 +247,7 @@ def test_secret_symbols_are_masked_for_debug_dumps():
     env = dict(os.environ, WIFI_PASSWORD='pw-for-this-test',
                OPENROUTER_API_KEY='key-for-this-test')
     r = subprocess.run(
-        [sys.executable, str(genconfig), '--defconfig', 'modd',
+        [sys.executable, str(genconfig), '--defconfig', 'modd_core',
          '--outdir', str(out)],
         capture_output=True, text=True, cwd=str(ROOT), env=env)
     assert r.returncode == 0, r.stderr
@@ -265,21 +265,21 @@ def test_secret_symbols_are_masked_for_debug_dumps():
 
 def test_emulator_build_keeps_its_wifi_credentials():
     """WIFI_SSID / WIFI_PASSWORD from the environment (.env: a real network) reach a hardware
-    build, not an emulator build: modd_emu has to join fm1-live's AP with its defconfig's."""
+    build, not an emulator build: modd_core_emu has to join fm1-live's AP with its defconfig's."""
     genconfig = ROOT / 'tools' / 'build' / 'genconfig.py'
     env = dict(os.environ, WIFI_SSID='ssid-for-this-test', WIFI_PASSWORD='pw-for-this-test')
     headers = {}
-    for dc in ('modd', 'modd_emu'):
+    for dc in ('modd_core', 'modd_core_emu'):
         out = _outdir(f'emu_wifi_{dc}')
         r = subprocess.run(
             [sys.executable, str(genconfig), '--defconfig', dc, '--outdir', str(out)],
             capture_output=True, text=True, cwd=str(ROOT), env=env)
         assert r.returncode == 0, r.stderr
         headers[dc] = (out / 'config.h').read_text()
-    assert '#define CONFIG_WIFI_SSID "ssid-for-this-test"' in headers['modd']
-    assert '#define CONFIG_WIFI_PASSWORD "pw-for-this-test"' in headers['modd']
-    assert '#define CONFIG_EMU 1' in headers['modd_emu']
-    assert '#define CONFIG_WIFI_SSID "Home"' in headers['modd_emu']
-    assert '#define CONFIG_WIFI_PASSWORD "fm1pass"' in headers['modd_emu']
-    assert 'for-this-test' not in headers['modd_emu']
+    assert '#define CONFIG_WIFI_SSID "ssid-for-this-test"' in headers['modd_core']
+    assert '#define CONFIG_WIFI_PASSWORD "pw-for-this-test"' in headers['modd_core']
+    assert '#define CONFIG_EMU 1' in headers['modd_core_emu']
+    assert '#define CONFIG_WIFI_SSID "Home"' in headers['modd_core_emu']
+    assert '#define CONFIG_WIFI_PASSWORD "fm1pass"' in headers['modd_core_emu']
+    assert 'for-this-test' not in headers['modd_core_emu']
 

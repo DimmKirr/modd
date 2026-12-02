@@ -4,7 +4,7 @@
 """API: engine audio output, master volume and level consistency.
 
 Replaces the browser e2e_audio_engines_test.py (felucca build, SELECT encoder to
-pick the engine, WebAudio tap to record). Here the modd_emu firmware is
+pick the engine, WebAudio tap to record). Here the modd_core_emu firmware is
 driven over HTTP: the engine of the selected track is set with
 /api/track/sel/engine/<name> (the modd shell has no engine picker on the panel:
 its SELECT picks the track), notes are played on the note keys and the master

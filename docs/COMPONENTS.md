@@ -692,9 +692,9 @@ graph LR
 
 | Preset | Audio | USB | Engines | UI | Extras | Buildable |
 |--------|-------|-----|---------|-----|--------|-----------|
-| `modd` | Melodee core + FX | yes | FM6, Analog, LoFi, Trio, Noise, Stub | modd | WiFi on at boot, USB network, OTA (HTTPS + SysEx), TLS, LLM, storage, modulation, settings menu, USB disk, REST API, scheduler, debug log | yes (production) |
-| `modd_emu` | Melodee core + FX | yes | FM6, Analog, LoFi, Trio, Noise, Stub | modd | `modd` + emulator hooks, framebuffer, RPC input/audio/mem, weather (fixed location) | emulator only (API tests) |
-| `modd_emu_tls` | Melodee core + FX | yes | FM6, Analog, LoFi, Trio, Noise, Stub | modd | `modd_emu` + TLS, LLM, OTA HTTP — for HTTPS API tests against a local mock server | emulator only (TLS tests) |
+| `modd_core` | Melodee core + FX | yes | FM6, Analog, LoFi, Trio, Noise, Stub | modd | WiFi on at boot, USB network, OTA (HTTPS + SysEx), TLS, LLM, storage, modulation, settings menu, USB disk, REST API, scheduler, debug log | yes (production) |
+| `modd_core_emu` | Melodee core + FX | yes | FM6, Analog, LoFi, Trio, Noise, Stub | modd | `modd_core` + emulator hooks, framebuffer, RPC input/audio/mem, weather (fixed location) | emulator only (API tests) |
+| `dev_tls_emu` | Melodee core + FX | yes | FM6, Analog, LoFi, Trio, Noise, Stub | modd | `modd_core_emu` + TLS, LLM, OTA HTTP — for HTTPS API tests against a local mock server | emulator only (TLS tests) |
 | `felucca` | Melodee core + FX | yes | FM6, Analog, LoFi, Trio, Noise, Stub | Felucca | WiFi + weather, OTA, storage, modulation, settings menu, USB disk, debug log | yes (24 components) |
 | `melodee` | Melodee | yes | all Melodee | Felucca (Melodee shell not ported) | -- | not yet |
 | `sloop` | SLOOP | yes | Felucca set | Felucca (no SLOOP shell) | -- | not yet |

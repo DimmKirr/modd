@@ -50,10 +50,10 @@ def test_unit_task_selects_the_unit_tier():
 
 
 def test_api_task_selects_the_api_tier():
-    task = CONFIG_TASKS['test:modd_emu:api']
+    task = CONFIG_TASKS['test:modd_core_emu:api']
     api = [c['vars']['TESTS'] for c in task['cmds'] if isinstance(c, dict) and 'TESTS' in c.get('vars', {})]
     assert api and all('--tier api' in v for v in api)
-    assert ROOT_TASKS['test:api']['cmds'][0]['task'] == 'modd:test:modd_emu:api'
+    assert ROOT_TASKS['test:api']['cmds'][0]['task'] == 'modd:test:modd_core_emu:api'
 
 
 @pytest.mark.parametrize('name,value', [(n, v) for n, v in _test_vars()])
@@ -79,8 +79,8 @@ def test_api_test_case_users_are_api_tier():
 
 
 def test_usb_safety_runs_after_the_api_tests():
-    cmds = CONFIG_TASKS['test:modd_emu:api']['cmds']
+    cmds = CONFIG_TASKS['test:modd_core_emu:api']['cmds']
     order = [c['task'] for c in cmds]
     assert order == ['_build', '_test:api', 'test:usb_safety']
-    assert 'deps' not in CONFIG_TASKS['test:modd_emu:api']
+    assert 'deps' not in CONFIG_TASKS['test:modd_core_emu:api']
     assert CONFIG_TASKS['test:usb_safety']['desc']

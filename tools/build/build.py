@@ -53,7 +53,7 @@ OPEN = open_toolchain()
 # Fallback when OPEN_TOOLCHAIN is unset (the Taskfile always sets it from OPEN_TOOLCHAIN_VERSION,
 # the pin; keep this tag equal to it).
 OPEN_DEFAULT = '~/.fm1-toolchain/open/pi32v2-23.1.5-5'
-GEN = Path(os.environ['MODD_GEN_DIR']) if 'MODD_GEN_DIR' in os.environ else BUILD / 'modd' / 'gen'
+GEN = Path(os.environ['MODD_GEN_DIR']) if 'MODD_GEN_DIR' in os.environ else BUILD / 'modd_core' / 'gen'
 
 DOCKER_IMAGE = os.environ.get('JIELI_DOCKER_IMAGE', 'debian:bookworm-slim')
 
@@ -1018,7 +1018,7 @@ def main():
     args = ap.parse_args()
 
     global OUT, GEN
-    dc = args.defconfig or 'modd'
+    dc = args.defconfig or 'modd_core'
     OUT = BUILD / (dc + '-open' if OPEN else dc)
     if args.force and OUT.exists():
         import shutil

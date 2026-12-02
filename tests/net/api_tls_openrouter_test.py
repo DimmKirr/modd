@@ -3,7 +3,7 @@
 # Copyright (C) 2026 Dmitry Kireev (@DimmKirr)
 """API: TLS handshake against real OpenRouter.
 
-Boots modd_emu (CONFIG_LLM=y, CONFIG_TLS) with real internet access and
+Boots modd_core_emu (CONFIG_LLM=y, CONFIG_TLS) with real internet access and
 triggers an LLM generation.  With the configured API key OpenRouter returns
 HTTP 200 (or 401 when the key is empty).
 
@@ -23,7 +23,7 @@ from api_fixtures import ApiTestCase
 class TestTlsOpenRouter(ApiTestCase):
     """Real TLS handshake to openrouter.ai."""
 
-    DEFCONFIG = 'modd_emu'
+    DEFCONFIG = 'modd_core_emu'
     EMU_FLAGS = ('--usb', 'ethernet', '--net', 'internet')
 
     def _poll_llm(self, timeout=60):

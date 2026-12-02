@@ -4,7 +4,7 @@
 """Shared fixtures for direct-API tests: Python drives the firmware over HTTP.
 
 ApiTestCase boots fm1-live (the native emulator, live mode) with a firmware
-built with the REST API (`modd_emu`: CONFIG_RPC, CONFIG_RPC_INPUT,
+built with the REST API (`modd_core_emu`: CONFIG_RPC, CONFIG_RPC_INPUT,
 CONFIG_RPC_MEM, CONFIG_RPC_AUDIO_TAP, CONFIG_DEBUG_FRAMEBUFFER) and forwards a
 host port to the firmware's RPC port. From then on every step is a plain HTTP
 GET to the firmware itself: no browser, no Playwright, no panel emulation.
@@ -56,13 +56,13 @@ import fm1_paths  # noqa: E402
 from fm1_paths import EMU_ROOT, FM1_LIVE  # noqa: E402,F401
 RESULTS_DIR = io_log.RESULTS
 RPC_PORT = 9222                     # CONFIG_RPC_PORT of the API defconfigs
-DEFAULT_DEFCONFIG = os.environ.get('MODD_API_DEFCONFIG', 'modd_emu')
+DEFAULT_DEFCONFIG = os.environ.get('MODD_API_DEFCONFIG', 'modd_core_emu')
 
 _run_timestamp = io_log.RUN_STAMP          # one per session: every results folder and debug.log share it
 
 def api_fwsc(defconfig=None):
     """The firmware package for the API tests: fm1_paths.fwsc_path (build/<defconfig>/ by default, build/<defconfig>-open/ with USE_OPEN_TOOLCHAIN=1), or MODD_API_FWSC
-    for the defconfig the task built (MODD_API_DEFCONFIG, default modd_emu). A test class
+    for the defconfig the task built (MODD_API_DEFCONFIG, default modd_core_emu). A test class
     that names another defconfig (e.g. modd) always gets its own build."""
     main = os.environ.get('MODD_API_DEFCONFIG', DEFAULT_DEFCONFIG)
     dc = defconfig or main

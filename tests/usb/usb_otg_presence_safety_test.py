@@ -10,8 +10,8 @@ so a defconfig that forgets it builds such a firmware. Four checks:
 
   1. CONFIG: every defconfig enables CONFIG_USB and lists "usb" in its manifest
      (genconfig only, no build).
-  2. BINARY: the UBOOT key is in the built binary of modd, modd_emu and felucca
-     (build/<defconfig>/text.bin). melodee and sloop are config-only: they do not
+  2. BINARY: the UBOOT key is in the built binary of modd, modd_core_emu and felucca
+     (build/<defconfig>/text.bin). modd_melodee and modd_sloop are config-only: they do not
      build yet.
   3. LIVE (production modd, fm1-live headless, about a second): with a computer on
      the port (--usb device) the firmware enumerates as USB-MIDI and STAYS on the bus
@@ -27,7 +27,7 @@ Every USB event of the live runs is in the session's IO log
 emulator's time.
 
 The test builds nothing. `task test:api` builds those firmwares first, in parallel
-(configs/Taskfile.yml, test:modd_emu:api); under `task test:unit` a binary that is not
+(configs/Taskfile.yml, test:modd_core_emu:api); under `task test:unit` a binary that is not
 built skips its check. Results: tests/results/<timestamp>-<run>/usb_otg_presence_safety_test/.
 """
 import json
@@ -94,16 +94,16 @@ class TestAllDefconfigsBinaryUSB(unittest.TestCase):
                                            'Device will NOT be reflashable over USB.')
 
     def test_modd(self):
-        self._check_defconfig('modd')
+        self._check_defconfig('modd_core')
 
-    def test_modd_emu(self):
-        self._check_defconfig('modd_emu')
+    def test_modd_core_emu(self):
+        self._check_defconfig('modd_core_emu')
 
     def test_melodee(self):
-        self._check_defconfig('melodee', built=False)
+        self._check_defconfig('modd_melodee', built=False)
 
     def test_sloop(self):
-        self._check_defconfig('sloop', built=False)
+        self._check_defconfig('modd_sloop', built=False)
 
 
 KEY_AT_MS = 8000            # after the ~6 s a host-mode probe would take to show
@@ -161,7 +161,7 @@ def _print_timeline(title, events, attaches=(), host=()):
 class TestUsbDeviceLive(unittest.TestCase):
     """Production modd in fm1-live with a computer attached: on the bus, and the key works."""
 
-    DEFCONFIG = 'modd'
+    DEFCONFIG = 'modd_core'
 
     @classmethod
     def setUpClass(cls):
@@ -210,7 +210,7 @@ class TestUsbHostWithoutComputer(unittest.TestCase):
     """Production modd with only a USB ethernet adapter on the port: no computer drives it,
     so the OTG port must go to host mode and run the adapter (the network link)."""
 
-    DEFCONFIG = 'modd'
+    DEFCONFIG = 'modd_core'
     RUN_MS = 12000
 
     @classmethod

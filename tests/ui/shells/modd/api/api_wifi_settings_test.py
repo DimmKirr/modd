@@ -7,7 +7,7 @@ Navigates to Settings > HW > WIFI, drills into the WiFi sub-page, opens the
 piano-key keyboard for SSID entry, types text via key input, confirms, and
 verifies the value persists.  Screenshots are taken at each step.
 
-Build: task modd:build:modd_emu.  Run:
+Build: task modd:build:modd_core_emu.  Run:
     uv run pytest tests/ui/shells/modd/api/api_wifi_settings_test.py -x -v
 """
 import os

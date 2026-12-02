@@ -75,7 +75,7 @@ jobs:
           {
             echo "# modd $tag"
             echo
-            echo "Production modd firmware (defconfig modd, modd theme) built from commit $GITHUB_SHA."
+            echo "Production modd firmware (defconfig modd_core, modd theme) built from commit $GITHUB_SHA."
             echo "Unit tests passed and the firmware built: [workflow run]($run_url)."
             echo
             echo 'This build has not been verified on hardware.'
@@ -90,6 +90,14 @@ jobs:
 
           assets=(dist/modd.fwsc dist/modd.config dist/modd-source.tar.gz
                   dist/modd-licenses.tar.gz dist/SHA256SUMS)
+          # Include the Felucca variant when available.
+          if [[ -f dist/modd_felucca.fwsc ]]; then
+            assets+=(dist/modd_felucca.fwsc)
+          fi
+          # Include open-toolchain builds when available.
+          for f in dist/modd-open.fwsc dist/modd_emu-open.fwsc; do
+            [[ -f "$f" ]] && assets+=("$f")
+          done
           for screenshot in "${screenshots[@]}"; do
             asset_name="$(basename "$screenshot")"
             assets+=("$screenshot#$asset_name")

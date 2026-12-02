@@ -1,9 +1,9 @@
 # Per-defconfig build, test, and flash tasks for modd.
 # Included from the root Taskfile under the `modd:` namespace, so tasks here
-# are invoked as `task modd:build:modd`, `task modd:test:modd_emu`, etc.
+# are invoked as `task modd:build:modd_core`, `task modd:test:modd_core_emu`, etc.
 #
-# Each defconfig in this directory gets build and flash tasks (modd_emu also gets the API tests;
-# the production modd build has no CONFIG_RPC_INPUT, so the panel tests cannot run on it):
+# Each defconfig in this directory gets build and flash tasks (modd_core_emu also gets the API tests;
+# the production modd_core build has no CONFIG_RPC_INPUT, so the panel tests cannot run on it):
 #   build:<name>   - build firmware -> build/<name>/modd.fwsc
 #   flash:<name>   - flash the built firmware over USB-MIDI
 #
@@ -80,39 +80,39 @@ tasks:
     cmds:
       - uv run --quiet --group ui-test python -m pytest {{.TESTS}} -v {{.CLI_ARGS}}
 
-  # --- modd (default) -------------------------------------------------------
-  build:modd:
-    desc: "Build modd defconfig (-> build/modd/modd.fwsc)"
+  # --- modd_core (default) -------------------------------------------------------
+  build:modd_core:
+    desc: "Build modd_core defconfig (-> build/modd_core/modd.fwsc)"
     cmds:
       - task: _build
-        vars: { DEFCONFIG: modd }
+        vars: { DEFCONFIG: modd_core }
 
-  flash:modd:
-    desc: "Flash modd defconfig"
+  flash:modd_core:
+    desc: "Flash modd_core defconfig"
     cmds:
       - task: _flash
-        vars: { DEFCONFIG: modd, CLI_ARGS: '{{.CLI_ARGS}}' }
+        vars: { DEFCONFIG: modd_core, CLI_ARGS: '{{.CLI_ARGS}}' }
 
-  # --- modd_emu ---------------------------------------------------------
+  # --- modd_core_emu ---------------------------------------------------------
   # Emulator defconfigs default to the open toolchain (USE_OPEN_TOOLCHAIN=1).
   # Override with USE_OPEN_TOOLCHAIN=0 to build with JieLi.
-  build:modd_emu:
-    desc: "Build modd_emu defconfig (-> build/modd_emu-open/modd.fwsc)"
+  build:modd_core_emu:
+    desc: "Build modd_core_emu defconfig (-> build/modd_core_emu-open/modd.fwsc)"
     dotenv: ['.env.emu']
     env:
       USE_OPEN_TOOLCHAIN: '{{env "USE_OPEN_TOOLCHAIN" | default "1"}}'
     cmds:
       - task: _build
-        vars: { DEFCONFIG: modd_emu, OPEN: '{{env "USE_OPEN_TOOLCHAIN" | default "1"}}' }
+        vars: { DEFCONFIG: modd_core_emu, OPEN: '{{env "USE_OPEN_TOOLCHAIN" | default "1"}}' }
 
-  test:modd_emu:api:
-    desc: "Build modd_emu + run every API-tier test in fm1-live, then the USB safety test (test:usb_safety)"
+  test:modd_core_emu:api:
+    desc: "Build modd_core_emu + run every API-tier test in fm1-live, then the USB safety test (test:usb_safety)"
     dotenv: ['.env.emu']
     env:
       USE_OPEN_TOOLCHAIN: '{{env "USE_OPEN_TOOLCHAIN" | default "1"}}'
     vars:
       _EMU_SUFFIX: '{{if eq (env "USE_OPEN_TOOLCHAIN" | default "1") "1"}}-open{{end}}'
-    # Step 1 needs only the modd_emu build (_test:api builds it). Step 2 builds modd and felucca,
+    # Step 1 needs only the modd_core_emu build (_test:api builds it). Step 2 builds modd_core and felucca,
     # so it runs after the tests: a concurrent build stalls the emulator on the 2-CPU quota.
     cmds:
       # Classes that pin DEFCONFIG = 'modd_felucca_emu' test that build: build it first (cached, one
@@ -121,7 +121,7 @@ tasks:
         vars: { DEFCONFIG: modd_felucca_emu, OPEN: '{{env "USE_OPEN_TOOLCHAIN" | default "1"}}' }
       - task: _test:api
         vars:
-          DEFCONFIG: modd_emu
+          DEFCONFIG: modd_core_emu
           OPEN: '{{env "USE_OPEN_TOOLCHAIN" | default "1"}}'
           TC_SUFFIX_OVERRIDE: '{{._EMU_SUFFIX}}'
           # the API tier is chosen by is_api_test in tests/conftest.py, not by a list
@@ -131,15 +131,15 @@ tasks:
         vars: { CLI_ARGS: '{{.CLI_ARGS}}' }
 
   test:usb_safety:
-    desc: "Build modd_emu, modd and felucca, then run the USB safety test (scans their binaries for the UBOOT SysEx key)"
+    desc: "Build modd_core_emu, modd_core and felucca, then run the USB safety test (scans their binaries for the UBOOT SysEx key)"
     # Builds all three with the caller's toolchain (the USB safety scan doesn't
     # care which compiler produced the binary). The FWSC path uses TC_SUFFIX so
     # it matches whichever build ran.
     deps:
       - task: _build
-        vars: { DEFCONFIG: modd_emu }
+        vars: { DEFCONFIG: modd_core_emu }
       - task: _build
-        vars: { DEFCONFIG: modd }
+        vars: { DEFCONFIG: modd_core }
       - task: _build
         vars: { DEFCONFIG: felucca }
     preconditions:
@@ -148,36 +148,59 @@ tasks:
     vars:
       _SUFFIX: '{{if eq (env "USE_OPEN_TOOLCHAIN" | default "0") "1"}}-open{{end}}'
     env:
-      MODD_API_FWSC: '{{.ROOT_DIR}}/build/modd_emu{{._SUFFIX}}/modd.fwsc'
-      MODD_API_DEFCONFIG: modd_emu
+      MODD_API_FWSC: '{{.ROOT_DIR}}/build/modd_core_emu{{._SUFFIX}}/modd.fwsc'
+      MODD_API_DEFCONFIG: modd_core_emu
       FM1_LIVE: '{{.FM1_LIVE}}'
       FM1_API_EMU_FLAGS: ''
       DISPLAY: '{{env "DISPLAY" | default ":99"}}'
     cmds:
       - uv run --quiet --group ui-test python -m pytest tests/usb/usb_otg_presence_safety_test.py -v {{.CLI_ARGS}}
 
-  # --- modd_emu_tls --------------------------------------------------------
-  build:modd_emu_tls:
-    desc: "Build modd_emu_tls defconfig (-> build/modd_emu_tls-open/modd.fwsc)"
+  # --- dev_tls_emu --------------------------------------------------------
+  build:dev_tls_emu:
+    desc: "Build dev_tls_emu defconfig (-> build/dev_tls_emu-open/modd.fwsc)"
     dotenv: ['.env.emu']
     env:
       USE_OPEN_TOOLCHAIN: '{{env "USE_OPEN_TOOLCHAIN" | default "1"}}'
     cmds:
       - task: _build
-        vars: { DEFCONFIG: modd_emu_tls, OPEN: '{{env "USE_OPEN_TOOLCHAIN" | default "1"}}' }
+        vars: { DEFCONFIG: dev_tls_emu, OPEN: '{{env "USE_OPEN_TOOLCHAIN" | default "1"}}' }
 
-  test:modd_emu_tls:api:
-    desc: "Build modd_emu_tls + run TLS handshake tests"
+  test:dev_tls_emu:api:
+    desc: "Build dev_tls_emu + run TLS handshake tests"
     dotenv: ['.env.emu']
     env:
       USE_OPEN_TOOLCHAIN: '{{env "USE_OPEN_TOOLCHAIN" | default "1"}}'
     cmds:
       - task: _test:api
         vars:
-          DEFCONFIG: modd_emu_tls
+          DEFCONFIG: dev_tls_emu
           OPEN: '{{env "USE_OPEN_TOOLCHAIN" | default "1"}}'
           TC_SUFFIX_OVERRIDE: '{{if eq (env "USE_OPEN_TOOLCHAIN" | default "1") "1"}}-open{{end}}'
           TESTS: 'tests/net/api_tls_handshake_test.py'
+
+  # --- dev_filebrowser ------------------------------------------------------
+  build:dev_filebrowser:
+    desc: "Build dev_filebrowser defconfig (-> build/dev_filebrowser-open/modd.fwsc)"
+    dotenv: ['.env.emu']
+    env:
+      USE_OPEN_TOOLCHAIN: '{{env "USE_OPEN_TOOLCHAIN" | default "1"}}'
+    cmds:
+      - task: _build
+        vars: { DEFCONFIG: dev_filebrowser, OPEN: '{{env "USE_OPEN_TOOLCHAIN" | default "1"}}' }
+
+  test:dev_filebrowser:api:
+    desc: "Build dev_filebrowser + run file browser API tests"
+    dotenv: ['.env.emu']
+    env:
+      USE_OPEN_TOOLCHAIN: '{{env "USE_OPEN_TOOLCHAIN" | default "1"}}'
+    cmds:
+      - task: _test:api
+        vars:
+          DEFCONFIG: dev_filebrowser
+          OPEN: '{{env "USE_OPEN_TOOLCHAIN" | default "1"}}'
+          TC_SUFFIX_OVERRIDE: '{{if eq (env "USE_OPEN_TOOLCHAIN" | default "1") "1"}}-open{{end}}'
+          TESTS: 'tests/ui/shells/modd/api/'
 
   # --- modd_felucca (hardware) ---------------------------------------------
   build:modd_felucca:
@@ -220,8 +243,8 @@ tasks:
           TESTS: 'tests/ui/shells/modd/api/'
           CLI_ARGS: '{{.CLI_ARGS}}'
 
-  test:modd_emu:api:wifi:
-    desc: "Build modd_emu + run the API tests with WiFi as the only link (fm1-live --wifi oss): pages, weather, WIFI off then on"
+  test:modd_core_emu:api:wifi:
+    desc: "Build modd_core_emu + run the API tests with WiFi as the only link (fm1-live --wifi oss): pages, weather, WIFI off then on"
     dotenv: ['.env.emu']
     env:
       USE_OPEN_TOOLCHAIN: '{{env "USE_OPEN_TOOLCHAIN" | default "1"}}'
@@ -234,7 +257,7 @@ tasks:
         vars: { DEFCONFIG: modd_felucca_emu, OPEN: '{{env "USE_OPEN_TOOLCHAIN" | default "1"}}' }
       - task: _test:api
         vars:
-          DEFCONFIG: modd_emu
+          DEFCONFIG: modd_core_emu
           OPEN: '{{env "USE_OPEN_TOOLCHAIN" | default "1"}}'
           TC_SUFFIX_OVERRIDE: '{{._EMU_SUFFIX}}'
           EMU_FLAGS: '--wifi oss --net internet'

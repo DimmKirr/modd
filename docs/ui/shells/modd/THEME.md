@@ -8,9 +8,9 @@ no font headers are generated: the type is LVGL's Montserrat.
 | | |
 |---|---|
 | Kconfig | `CONFIG_UI_SHELL_MODD` (UI shell choice) |
-| Defconfig | The main shell. `modd`: production (audio, engines, storage, USB disk, REST API, WiFi on at boot, no weather). `modd_emu`: `modd` plus the emulator hooks and the weather page, for the API tests in fm1-live; never flashed |
+| Defconfig | The main shell. `modd_core`: production (audio, engines, storage, USB disk, REST API, WiFi on at boot, no weather). `modd_core_emu`: `modd_core` plus the emulator hooks and the weather page, for the API tests in fm1-live; never flashed |
 | Tests | `task test:api`: `tests/ui/shells/modd/api/` (every page, every control of the map, palettes, hints, DEMO, audio, weather) |
-| Build | `task build` (`modd`) or `task build -- --defconfig modd_emu` |
+| Build | `task build` (`modd_core`) or `task build -- --defconfig modd_core_emu` |
 | Source | `firmware/src/ui/shells/modd/` |
 | LVGL | `firmware/vendor/lvgl/` (v9.6.0, MIT), settings in the shell's `lv_conf.h` |
 | LVGL manual | `docs/lvgl/` (same pin): read it before changing the shell, LVGL 8 differs |
@@ -68,7 +68,7 @@ over the footer pills, a second tap or a page change hides them. Toasts from the
 for 5 s or until the next button. The LEDs are driven by `leds.c`:
 the page's button, PLAY and REC breathing while counting in or armed, held keys, the scale
 dim, at the LIGHTS level. Not ported: the INSTR tab of Settings (`CONFIG_DOCK`, off in
-`modd` and `modd_emu`).
+`modd_core` and `modd_core_emu`).
 
 ## How it is put together
 
@@ -108,7 +108,7 @@ ones a new page needs.
 
 ## Measured cost
 
-Full product configuration (`modd_defconfig`, audio and USB disk included), symbols of the UI
+Full product configuration (`modd_core_defconfig`, audio and USB disk included), symbols of the UI
 (2026-11-19, `.scratch/debug/lvgl-theme/ui_size_buckets.py`):
 
 | | modd shell |

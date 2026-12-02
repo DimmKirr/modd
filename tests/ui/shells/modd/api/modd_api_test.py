@@ -8,7 +8,7 @@ These tests check the page list and order, the page data of the shared controlle
 /api/page. The modd shell builds a page in its own UI task, so after /modd/<page> or an
 input the tests wait until /api/page shows it.
 
-Build: task modd:build:modd_emu. Run: task modd:test:modd_emu:api.
+Build: task modd:build:modd_core_emu. Run: task modd:test:modd_core_emu:api.
 """
 import hashlib
 import os
@@ -279,7 +279,7 @@ class PanelTest(ModdApiCase):
 
 
 class AudioTest(ModdApiCase):
-    """With audio in the build (modd_emu), the note keys
+    """With audio in the build (modd_core_emu), the note keys
     on HOME play the selected track."""
 
     def test_home_keys_play(self):

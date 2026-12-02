@@ -7,7 +7,7 @@ Navigates to DEMO, switches to the KEYBOARD screen (index 7), opens the
 piano-key keyboard via OCT+, types text via key input, confirms, and takes
 screenshots at each step to verify the overlay renders correctly.
 
-Build: task modd:build:modd_emu.  Run:
+Build: task modd:build:modd_core_emu.  Run:
     uv run pytest tests/ui/shells/modd/api/api_demo_keyboard_test.py -x -v
 """
 import os

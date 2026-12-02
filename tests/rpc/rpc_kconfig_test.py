@@ -45,7 +45,7 @@ def test_rpc_port_default(kconf):
     # (WIFI gained a SYS_MENU dependency on 2026-11-20, which left RPC off here).
     kconf.syms['LWIP'].set_value(2)  # y
     kconf.syms['RPC'].set_value(2)
-    assert str(port.str_value) == '9222'
+    assert str(port.str_value) == '80'
 
 
 def test_dev_defconfig_includes_rpc():
@@ -55,7 +55,7 @@ def test_dev_defconfig_includes_rpc():
     import tempfile
     with tempfile.TemporaryDirectory() as tmpdir:
         r = subprocess.run(
-            [sys.executable, str(genconfig), '--defconfig', 'modd_emu', '--outdir', tmpdir],
+            [sys.executable, str(genconfig), '--defconfig', 'modd_core_emu', '--outdir', tmpdir],
             capture_output=True, text=True, cwd=str(ROOT))
         assert r.returncode == 0, r.stderr
         header = Path(tmpdir) / 'config.h'

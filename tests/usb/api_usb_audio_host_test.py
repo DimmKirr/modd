@@ -80,7 +80,7 @@ def _decode(ring):
 
 class TestUsbAudioHost16bit(ApiTestCase):
     """44.1 kHz 16-bit: native sample rate, no SRC."""
-    DEFCONFIG = 'modd_emu'
+    DEFCONFIG = 'modd_core_emu'
 
     def setUp(self):
         super().setUp()
@@ -123,7 +123,7 @@ class TestUsbAudioHost16bit(ApiTestCase):
 
 class TestUsbAudioHost24bit(ApiTestCase):
     """48 kHz 24-bit: exercises 44.1->48 kHz SRC path."""
-    DEFCONFIG = 'modd_emu'
+    DEFCONFIG = 'modd_core_emu'
 
     def setUp(self):
         super().setUp()
@@ -166,7 +166,7 @@ class TestUsbAudioHost24bit(ApiTestCase):
 
 class TestUsbDacSettingsMenu(ApiTestCase):
     """Settings menu: 'USB DAC' cycles OFF -> enabled modes and back."""
-    DEFCONFIG = 'modd_emu'
+    DEFCONFIG = 'modd_core_emu'
 
     def _goto(self, name, sub=None):
         r = self.api.goto(name, sub)

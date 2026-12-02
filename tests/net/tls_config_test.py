@@ -75,7 +75,7 @@ class TestTlsSource:
         self.text = TLS_C.read_text()
 
     @pytest.mark.parametrize('fn', [
-        'tls_init', 'tls_close', 'tls_start', 'tls_feed',
+        'tls_init', 'tls_close', 'tls_start', 'tls_push', 'tls_poll',
         'tls_drive', 'tls_write', 'tls_active',
     ])
     def test_function_exists(self, fn):
@@ -85,7 +85,7 @@ class TestTlsSource:
         assert '#else' in self.text, 'tls.c should have stubs for !CONFIG_TLS'
         # Check that all API functions have stubs
         stub_section = self.text[self.text.index('#else'):]
-        for fn in ['tls_init', 'tls_close', 'tls_start', 'tls_feed',
+        for fn in ['tls_init', 'tls_close', 'tls_start', 'tls_push', 'tls_poll',
                     'tls_drive', 'tls_write', 'tls_active']:
             assert fn in stub_section, f'stub for {fn} missing in !CONFIG_TLS section'
 

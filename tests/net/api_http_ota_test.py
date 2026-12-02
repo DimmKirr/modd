@@ -5,10 +5,10 @@
 
 Two test classes:
 
-TestOtaHttpSettings — basic: modd_emu (no USB disk). Verifies the UPDATE
+TestOtaHttpSettings — basic: modd_core_emu (no USB disk). Verifies the UPDATE
   menu item exists and the "no USB disk" precondition.
 
-TestOtaHttpDownload — end-to-end: modd_emu_ota (OTA host/port point to a
+TestOtaHttpDownload — end-to-end: dev_ota_emu (OTA host/port point to a
   local mock proxy). Boots with --usb disk and --usb ethernet --net internet.
   Exercises the sample URL https://github.com/hugelton/Felucca/releases/
   download/v1.8.4/felucca-1.8.4.fwsc through the mock proxy:
@@ -70,12 +70,12 @@ def _list_disk_files(disk_img):
 
 
 # ===========================================================================
-# Basic tests (no USB disk, default modd_emu build)
+# Basic tests (no USB disk, default modd_core_emu build)
 # ===========================================================================
 
 class TestOtaHttpSettings(ApiTestCase):
     """OTA HTTP: the UPDATE item in Settings > SYSTEM."""
-    DEFCONFIG = 'modd_emu_ota'
+    DEFCONFIG = 'dev_ota_emu'
 
     def _goto_system(self):
         r = self.api.goto('menu', 'system')
@@ -118,7 +118,7 @@ class TestOtaHttpSettings(ApiTestCase):
 
 
 # ===========================================================================
-# End-to-end download tests (modd_emu_ota + mock proxy + USB disk)
+# End-to-end download tests (dev_ota_emu + mock proxy + USB disk)
 # ===========================================================================
 
 class TestOtaHttpDownload(ApiTestCase):
@@ -127,7 +127,7 @@ class TestOtaHttpDownload(ApiTestCase):
     Exercises the sample URL:
       https://github.com/hugelton/Felucca/releases/download/v1.8.4/felucca-1.8.4.fwsc
     """
-    DEFCONFIG = 'modd_emu_ota'
+    DEFCONFIG = 'dev_ota_emu'
 
     _disk_dir = None
     _disk_img = None

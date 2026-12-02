@@ -3,7 +3,7 @@
 # Copyright (C) 2026 Dmitry Kireev (@DimmKirr)
 """API: TLS handshake — real BearSSL handshake against a local HTTPS server.
 
-Boots modd_emu_tls (CONFIG_MODD_REPOSITORY_URL = "https://127.0.0.1:8443/"),
+Boots dev_tls_emu (CONFIG_MODD_REPOSITORY_URL = "https://127.0.0.1:8443/"),
 starts a local HTTPS mock server with a self-signed cert, and triggers
 CHECK UPDATE.  The firmware performs a full TLS 1.2 handshake (BearSSL →
 lwIP TCP → emulator NAT → host HTTPS server) and receives the index.json
@@ -135,7 +135,7 @@ def _create_fat32_disk(path, size_mb=4):
 class TestTlsHandshake(ApiTestCase):
     """TLS handshake: firmware performs a real BearSSL TLS handshake over the network."""
 
-    DEFCONFIG = 'modd_emu_tls'
+    DEFCONFIG = 'dev_tls_emu'
     _https_server = None
     _disk_dir = None
     _disk_img = None

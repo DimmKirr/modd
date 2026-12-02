@@ -15,6 +15,7 @@ OPTIMIST = ROOT / 'firmware' / 'upstream' / 'optimist'
 OPTIMIST_BLE = OPTIMIST / 'firmware' / 'src' / 'ble'
 OPTIMIST_TESTS = OPTIMIST / 'tests'
 MODD_BLE = ROOT / 'firmware' / 'src' / 'ble'
+PORT_BLE = ROOT / 'firmware' / 'ports' / 'optimist' / 'ble'
 
 
 def compile_and_run(source: Path, extra_includes: list[Path] | None = None,
@@ -44,7 +45,7 @@ def test_ble_hid_report():
     """Xbox HID report to MIDI CC conversion."""
     out = compile_and_run(
         ROOT / 'tests' / 'ble' / 'ble_hid_test.c',
-        extra_includes=[OPTIMIST_BLE, MODD_BLE],
+        extra_includes=[OPTIMIST_BLE, MODD_BLE, PORT_BLE],
     )
     assert 'FAIL' not in out
     assert 'all passed' in out

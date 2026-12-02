@@ -88,6 +88,15 @@ jobs:
                   dist/modd-source.tar.gz dist/modd-licenses.tar.gz
                   dist/SHA256SUMS)
 
+          # Include the Felucca variant when available.
+          if [[ -f dist/modd_felucca.fwsc ]]; then
+            assets+=(dist/modd_felucca.fwsc)
+          fi
+          # Include open-toolchain builds when available.
+          for f in dist/modd-open.fwsc dist/modd_emu-open.fwsc; do
+            [[ -f "$f" ]] && assets+=("$f")
+          done
+
           idx=0
           for screenshot in "${screenshots[@]}"; do
             idx=$((idx + 1))

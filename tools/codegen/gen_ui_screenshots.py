@@ -35,7 +35,7 @@ from gen_ui_map import discover_shells
 
 SHELL_DEFCONFIG = {
     'felucca': 'felucca',
-    'modd': 'modd_emu',
+    'modd': 'modd_core_emu',
 }
 
 EMU_WIFI_SSID = 'Home'
@@ -196,7 +196,7 @@ def _hold_keys(button: str, start_ms: int, hold_ms: int = 700) -> str:
 
 
 # WiFi is up from boot (commit 01ad12e0f) and input sent in the first seconds is unreliable.
-# Measured with fm1-live on modd_emu: an encoder step is lost before ~6.5 s (steps at 4 s and
+# Measured with fm1-live on modd_core_emu: an encoder step is lost before ~6.5 s (steps at 4 s and
 # 5 s never show, even in a shot taken at 13 s), a 100 ms or 300 ms button press does nothing
 # in the first seconds (400 ms works; the same 100 ms press works at 14 s), and a hold's page
 # opens ~300 ms after the release. So scripts that do not already wait for the network start
@@ -206,7 +206,7 @@ BOOT_SETTLE_MS = 9000
 
 
 def _capture_live(fm1_live: Path, fwsc: Path, out_dir: Path,
-                  build: bool = True, disk_defconfig: str = 'modd') -> int:
+                  build: bool = True, disk_defconfig: str = 'modd_core') -> int:
     """Capture all the modd shell's screenshots using fm1-live.
     FILES and DISK use `disk_defconfig`'s firmware."""
     idx = 0
@@ -289,7 +289,7 @@ def _capture_live(fm1_live: Path, fwsc: Path, out_dir: Path,
         # firmware mounts the disk only while a page needs it (DISK setting on,
         # the default): opening FILES is what switches the port to host mode,
         # and the 20 s leave time for enumeration behind the hub and the mount.
-        # These two shots use the base modd defconfig: with modd_emu
+        # These two shots use the base modd_core defconfig: with modd_core_emu
         # (USB_NET_AUTO) the same SAVE hold does not end on the FILES page in
         # the emulator, which is not understood yet.
         disk_img = SCREENSHOT_DISK_IMG if SCREENSHOT_DISK_IMG.is_file() else None

@@ -3,7 +3,7 @@
 # Copyright (C) 2026 Dmitry Kireev (@DimmKirr)
 """API: LLM — firmware POSTs a chat completion request directly over HTTPS.
 
-Boots modd_emu_tls (CONFIG_LLM=y, CONFIG_LLM_API_URL pointing to a local
+Boots dev_tls_emu (CONFIG_LLM=y, CONFIG_LLM_API_URL pointing to a local
 HTTPS mock), triggers an LLM generation via the REST API, and verifies that
 the firmware builds the JSON request, sends it over TLS, and parses the
 OpenRouter-format response.
@@ -152,7 +152,7 @@ def _create_fat32_disk(path, size_mb=4):
 class TestLlmHttpsPost(ApiTestCase):
     """LLM: firmware builds JSON, POSTs over HTTPS, parses the response."""
 
-    DEFCONFIG = 'modd_emu_tls'
+    DEFCONFIG = 'dev_tls_emu'
     _https_server = None
     _disk_dir = None
     _disk_img = None

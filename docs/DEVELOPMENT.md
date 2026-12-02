@@ -6,25 +6,25 @@
 task build
 ```
 
-Produces `build/modd/modd.fwsc`. Requires the JieLi toolchain (downloaded
+Produces `build/modd_core/modd.fwsc`. Requires the JieLi toolchain (downloaded
 automatically on first run). `task build` delegates to `build:live`, which
 caches on source checksums, one per defconfig, and skips when nothing changed
 since that defconfig was last built.
 
 ### Toolchains: JieLi (hardware default) and open (emulator default)
 
-The build has two compilers. **Hardware defconfigs** (modd, felucca) default to
+The build has two compilers. **Hardware defconfigs** (modd_core, modd_felucca) default to
 JieLi clang 4.0.1 and write to `build/<defconfig>/`. **Emulator defconfigs**
-(modd_emu) default to the open pi32v2 LLVM toolchain
+(modd_core_emu) default to the open pi32v2 LLVM toolchain
 (`jvitkauskas/pi32v2-llvm`, clang and `ld.lld`) and write to
 `build/<defconfig>-open/`. `USE_OPEN_TOOLCHAIN=1` or `=0` in the shell
 overrides either default:
 
 ```sh
-task build                                                # JieLi (hardware default), build/modd/
-task modd:build:modd_emu                                  # open (emulator default), build/modd_emu-open/
-USE_OPEN_TOOLCHAIN=1 task build                           # force open for hardware, build/modd-open/
-USE_OPEN_TOOLCHAIN=0 task modd:build:modd_emu             # force JieLi for emulator, build/modd_emu/
+task build                                                # JieLi (hardware default), build/modd_core/
+task modd:build:modd_core_emu                                  # open (emulator default), build/modd_core_emu-open/
+USE_OPEN_TOOLCHAIN=1 task build                           # force open for hardware, build/modd_core-open/
+USE_OPEN_TOOLCHAIN=0 task modd:build:modd_core_emu             # force JieLi for emulator, build/modd_core_emu/
 ```
 
 The variable applies to every task that builds or reads a build (`task flash`,
@@ -52,7 +52,7 @@ still required, and the build still downloads the JieLi toolchain as a dependenc
 - CI and releases use JieLi (`.github/workflows/ci.yml`) and ship JieLi-built
   firmware.
 
-Status on 2026-11-20: a `modd_emu` open build boots in fm1-live and passes the
+Status on 2026-11-20: a `modd_core_emu` open build boots in fm1-live and passes the
 API test suite (67 tests). The `modd` open build `dev-20261120T091957Z` was flashed
 to a real FM-1: it boots and runs for a while, then stops on the red FAULT screen. A JieLi
 build of the same sources faults too, so the fault is in the source of that day, not in
@@ -291,7 +291,7 @@ starts. On macOS, build in the container first, then flash from the host:
 
 ## Default build behaviour
 
-The `modd` and `modd_emu` defconfigs enable WiFi, USB ethernet and the weather
+The `modd_core` and `modd_core_emu` defconfigs enable WiFi, USB ethernet and the weather
 client. Each can be disabled in Kconfig. When enabled, the link auto-starts at
 boot and stays up while any consumer needs it (`net_need.c`, `wifi/need.c`):
 the weather client, the LLM client and the Settings NET page each register

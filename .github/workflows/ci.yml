@@ -17,7 +17,7 @@ on:
     outputs:
       firmware_artifact_id:
         description: Artifact containing the release files built from the tested production firmware (empty unless release_bundle is set)
-        value: ${{ jobs.test.outputs.firmware_artifact_id }}
+        value: ${{ jobs.package.outputs.firmware_artifact_id }}
       results_artifact_id:
         description: Artifact containing the unit-test results and logs (tests/results/) of the test job
         value: ${{ jobs.test.outputs.results_artifact_id }}
@@ -25,18 +25,10 @@ on:
 permissions:
   contents: read
 
-env:
-  # CI and releases stay on JieLi's compiler until an open-toolchain build is verified on a
-  # real FM-1 (the Taskfile default is the open toolchain).
-  USE_OPEN_TOOLCHAIN: '0'
-
 jobs:
   test:
     runs-on: ubuntu-24.04
-    # Cold runner: vendir fetch, SDK and toolchain download, then the first build compiles the
-    # whole LVGL library (483 files) on the runner's four cores. 45 minutes is a guess with room
-    # for the downloads; tighten it after the first green run.
-    timeout-minutes: 45
+    timeout-minutes: 15
     permissions:
       contents: read
     concurrency:
@@ -44,14 +36,12 @@ jobs:
       cancel-in-progress: false
     outputs:
       results_artifact_id: ${{ steps.results.outputs.artifact-id }}
-      firmware_artifact_id: ${{ steps.firmware.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@v4
 
       - name: Install project tools
         uses: jdx/mise-action@v4
         with:
-          # Install before the action exports UV_PYTHON from .mise.toml.
           install: true
 
       - name: Install Python dependencies
@@ -66,26 +56,10 @@ jobs:
           mise exec -- task --yes vendor:ensure
 
       - name: Check the upstream patch series
-        # Every patch in firmware/patches/ applies to the commit pinned in vendir.lock.yml.
         run: mise exec -- task --yes vendor:patches:check
 
       - name: Run unit tests
-        # Fresh runners must accept the two remote Taskfiles explicitly. Tests that need a
-        # build, the toolchain or fm1-live skip when those are missing.
         run: mise exec -- task --yes test:unit
-
-      - name: Install FM-1 SDK and compiler
-        id: toolchain
-        uses: dimmkirr/setup-fm1-toolchain@v1
-
-      - name: Build the production firmware (modd defconfig)
-        env:
-          JIELI_TOOLCHAIN: ${{ steps.toolchain.outputs.toolchain-path }}
-          AC79_SDK: ${{ steps.toolchain.outputs.sdk-path }}
-          FIRMWARE_VERSION: ${{ inputs.firmware_version }}
-        # Name the defconfig: a bare `task build` reads .config, a gitignored symlink that a
-        # fresh checkout does not have, and then builds Kconfig defaults, which do not compile.
-        run: mise exec -- task --yes build -- --defconfig modd
 
       - name: Save test results and logs
         id: results
@@ -97,23 +71,162 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
-      - name: Package tested firmware and corresponding source
-        if: ${{ inputs.release_bundle }}
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    concurrency:
+      group: ci-build-${{ matrix.defconfig }}-${{ matrix.toolchain }}-${{ github.ref }}
+      cancel-in-progress: false
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # JieLi builds (all defconfigs)
+          - defconfig: modd_core
+            toolchain: jieli
+            upload_firmware: true
+          - defconfig: modd_felucca
+            toolchain: jieli
+            upload_firmware: true
+          - defconfig: modd_core_emu
+            toolchain: jieli
+            upload_firmware: false
+          - defconfig: modd_felucca_emu
+            toolchain: jieli
+            upload_firmware: false
+          - defconfig: dev_filebrowser
+            toolchain: jieli
+            upload_firmware: false
+          # Open-toolchain confirmation builds (modd_core + modd_core_emu only)
+          - defconfig: modd_core
+            toolchain: open
+            upload_firmware: true
+            artifact_suffix: '-open'
+          - defconfig: modd_core_emu
+            toolchain: open
+            upload_firmware: true
+            artifact_suffix: '-open'
+    env:
+      USE_OPEN_TOOLCHAIN: ${{ matrix.toolchain == 'open' && '1' || '0' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install project tools
+        uses: jdx/mise-action@v4
+        with:
+          install: true
+
+      - name: Install Python dependencies
+        run: mise exec -- uv sync --locked
+
+      - name: Install FriBiDi for font generation
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq libfribidi0
+
+      - name: Fetch vendored upstream trees pinned in vendir.lock.yml
+        run: |
+          git config --global url."https://github.com/".insteadOf "git@github.com:"
+          mise exec -- task --yes vendor:ensure
+
+      - name: Install FM-1 SDK and compiler
+        id: toolchain
+        if: ${{ matrix.toolchain == 'jieli' }}
+        uses: dimmkirr/setup-fm1-toolchain@v1
+
+      - name: Build firmware (${{ matrix.defconfig }})
+        env:
+          JIELI_TOOLCHAIN: ${{ steps.toolchain.outputs.toolchain-path }}
+          AC79_SDK: ${{ steps.toolchain.outputs.sdk-path }}
+          FIRMWARE_VERSION: ${{ inputs.firmware_version }}
+        run: mise exec -- task --yes build -- --defconfig ${{ matrix.defconfig }}
+
+      - name: Upload firmware artifact
+        if: ${{ matrix.upload_firmware }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-${{ matrix.defconfig }}${{ matrix.artifact_suffix }}
+          path: |
+            build/${{ matrix.defconfig }}${{ matrix.toolchain == 'open' && '-open' || '' }}/*.fwsc
+            build/${{ matrix.defconfig }}${{ matrix.toolchain == 'open' && '-open' || '' }}/gen/.config
+          if-no-files-found: error
+          retention-days: 14
+
+  package:
+    if: ${{ inputs.release_bundle }}
+    needs: [test, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      firmware_artifact_id: ${{ steps.firmware.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install project tools
+        uses: jdx/mise-action@v4
+        with:
+          install: true
+
+      - name: Install Python dependencies
+        run: mise exec -- uv sync --locked
+
+      - name: Fetch vendored upstream trees
+        run: |
+          git config --global url."https://github.com/".insteadOf "git@github.com:"
+          mise exec -- task --yes vendor:ensure
+
+      - name: Download modd firmware
+        uses: actions/download-artifact@v4
+        with:
+          name: build-modd_core
+          path: .
+
+      - name: Download modd_felucca firmware
+        uses: actions/download-artifact@v4
+        with:
+          name: build-modd_felucca
+          path: .
+
+      - name: Download modd open-toolchain firmware
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: build-modd_core-open
+          path: .
+
+      - name: Download modd_core_emu open-toolchain firmware
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: build-modd_core_emu-open
+          path: .
+
+      - name: Package release bundle
         shell: bash
         run: |
           set -euo pipefail
-          test -s build/modd/modd.fwsc
-          # The resolved configuration of that build. genconfig.py writes it before it applies
-          # WIFI_SSID, WIFI_PASSWORD, WIFI_MAC_OVERRIDE and OPENROUTER_API_KEY from the
-          # environment, so it holds no secrets; the check below makes sure of it.
-          test -s build/modd/gen/.config
-          if grep -qE '^CONFIG_(WIFI_SSID|WIFI_PASSWORD|OPENROUTER_API_KEY)=".+"$' build/modd/gen/.config; then
-            echo '::error::build/modd/gen/.config holds a secret; refusing to ship it.'
+          test -s build/modd_core/modd.fwsc
+          test -s build/modd_core/gen/.config
+          if grep -qE '^CONFIG_(WIFI_SSID|WIFI_PASSWORD|OPENROUTER_API_KEY)=".+"$' build/modd_core/gen/.config; then
+            echo '::error::build/modd_core/gen/.config holds a secret; refusing to ship it.'
             exit 1
           fi
           mkdir -p build/release
-          cp build/modd/modd.fwsc build/release/
-          cp build/modd/gen/.config build/release/modd.config
+          cp build/modd_core/modd.fwsc build/release/
+          cp build/modd_core/gen/.config build/release/modd.config
+          # Include the Felucca variant (all defconfigs produce modd.fwsc).
+          if [[ -f build/modd_felucca/modd.fwsc ]]; then
+            cp build/modd_felucca/modd.fwsc build/release/modd_felucca.fwsc
+          fi
+          # Include open-toolchain builds when available (suffixed).
+          if [[ -f build/modd_core-open/modd.fwsc ]]; then
+            cp build/modd_core-open/modd.fwsc build/release/modd-open.fwsc
+          fi
+          if [[ -f build/modd_core_emu-open/modd.fwsc ]]; then
+            cp build/modd_core_emu-open/modd.fwsc build/release/modd_emu-open.fwsc
+          fi
           # Corresponding source: the tracked files plus the upstream trees vendir fetched
           # (firmware/upstream and firmware/vendor are not committed). Melodee's Casio and
           # Sequential factory preset .syx assets are "no licence granted" (its LICENSING.md)
@@ -122,13 +235,12 @@ jobs:
             | tar --null -T - --transform 's,^,modd/,' -czf build/release/modd-source.tar.gz
           tar -czf build/release/modd-licenses.tar.gz LICENSE LICENSES THIRD_PARTY.md firmware/NOTICES
           cd build/release
-          sha256sum modd.fwsc modd.config modd-source.tar.gz \
+          sha256sum *.fwsc modd.config modd-source.tar.gz \
             modd-licenses.tar.gz > SHA256SUMS
           sha256sum -c SHA256SUMS
 
       - name: Save tested release bundle
         id: firmware
-        if: ${{ inputs.release_bundle }}
         uses: actions/upload-artifact@v4
         with:
           name: firmware-release
@@ -137,14 +249,11 @@ jobs:
           retention-days: 14
 
   api:
-    # The direct-API tests (task test:api) need an fm1-live with the port forward and the NAT
-    # fix. That lives only in DimmKirr/fm1-emu master, not pushed or released yet. The job stays
-    # off until the repository variable FM1_EMU_REF names a pushed commit or tag with them.
-    # It never blocks the run, and it does not run for release tags.
+    # The direct-API tests need fm1-live with the port forward and NAT fix.
+    # Set the repository variable FM1_EMU_REF to a tag (e.g. v0.3.0) or commit
+    # of DimmKirr/fm1-emu that has them. The job stays off until it is set.
     if: ${{ vars.FM1_EMU_REF != '' && !startsWith(github.ref, 'refs/tags/') }}
     runs-on: ubuntu-24.04
-    # Three firmware builds (modd_emu, modd, felucca, each with its own LVGL or font work),
-    # a from-source cargo build of fm1-live, then the API suites.
     timeout-minutes: 75
     continue-on-error: true
     permissions:
@@ -167,8 +276,6 @@ jobs:
           submodules: true
 
       - name: Install system packages
-        # fm1-live window, audio and MIDI headers (as in fm1-emu's release workflow), Xvfb for
-        # its display, and FriBiDi: the felucca build renders fonts with Pillow and libraqm.
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq libasound2-dev libx11-dev libxkbcommon-dev libxcursor-dev \
@@ -245,7 +352,6 @@ jobs:
             echo 'No API test results were captured.' >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
-          # The API tests write tests/results/<stamp>-<run>/<module>/screenshots/<NN_name>.png
           mapfile -d '' screenshots < <(find tests/results -type f -path '*/screenshots/*.png' -print0 | sort -z)
           if (( ${#screenshots[@]} == 0 )); then
             echo 'No API screenshots were captured; see the api-results artifact.' >> "$GITHUB_STEP_SUMMARY"
@@ -265,15 +371,11 @@ jobs:
 
           assets=()
           for screenshot in "${screenshots[@]}"; do
-            # Build a stable asset name from the module and screenshot filename:
-            #   tests/results/<stamp>-<run>/<module>/screenshots/<NN_name>.png
-            #   → <module>--<NN_name>.png
-            # so links survive test-order and test-count changes across runs.
-            rel="${screenshot#tests/results/}"          # drop prefix
-            rel="${rel#*/}"                             # drop <stamp>-<run>/
-            module="${rel%%/screenshots/*}"             # <module> (may contain /)
-            base="$(basename "$screenshot")"            # <NN_name>.png
-            asset_name="${module//\//_}--${base}"       # slashes → underscores
+            rel="${screenshot#tests/results/}"
+            rel="${rel#*/}"
+            module="${rel%%/screenshots/*}"
+            base="$(basename "$screenshot")"
+            asset_name="${module//\//_}--${base}"
             assets+=("$screenshot#$asset_name")
             {
               echo "![${asset_name}]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$tag/$asset_name)"

@@ -60,10 +60,10 @@ def test_build_live_builds_with_the_toolchain_its_caller_names():
     assert '- USE_OPEN_TOOLCHAIN={{._OPEN}} uv run --quiet python tools/build/build.py {{.CLI_ARGS}}' in live
     build = CONFIGS.split('  _build:')[1].split('  _flash:')[0]
     assert "OPEN: '{{.OPEN}}'" in build
-    test_api = CONFIGS.split('  _test:api:')[1].split('  build:modd:')[0]
+    test_api = CONFIGS.split('  _test:api:')[1].split('  build:modd_core:')[0]
     assert "vars: { DEFCONFIG: '{{.DEFCONFIG}}', OPEN: '{{.OPEN}}' }" in test_api
     emu_open = """OPEN: '{{env "USE_OPEN_TOOLCHAIN" | default "1"}}'"""
-    for task in ('  build:modd_emu:', '  test:modd_emu:api:', '  test:modd_emu:api:wifi:'):
+    for task in ('  build:modd_core_emu:', '  test:modd_core_emu:api:', '  test:modd_core_emu:api:wifi:'):
         body = CONFIGS.split(task)[1].split('\n\n')[0]
         assert emu_open in body, f'{task.strip()} does not pass OPEN'
 
@@ -116,9 +116,9 @@ def test_fixture_package_path_follows_the_variable(loader, monkeypatch):
             monkeypatch.delenv('USE_OPEN_TOOLCHAIN', raising=False)
         else:
             monkeypatch.setenv('USE_OPEN_TOOLCHAIN', value)
-        assert fn('modd_emu') == ROOT / 'build' / 'modd_emu' / 'modd.fwsc'
+        assert fn('modd_core_emu') == ROOT / 'build' / 'modd_core_emu' / 'modd.fwsc'
     monkeypatch.setenv('USE_OPEN_TOOLCHAIN', '1')
-    assert fn('modd_emu') == ROOT / 'build' / 'modd_emu-open' / 'modd.fwsc'
+    assert fn('modd_core_emu') == ROOT / 'build' / 'modd_core_emu-open' / 'modd.fwsc'
 
 
 def test_api_fwsc_override_keeps_priority(monkeypatch):
@@ -128,6 +128,6 @@ def test_api_fwsc_override_keeps_priority(monkeypatch):
     finally:
         sys.path.pop(0)
     monkeypatch.setenv('USE_OPEN_TOOLCHAIN', '1')
-    monkeypatch.setenv('MODD_API_DEFCONFIG', 'modd_emu')
+    monkeypatch.setenv('MODD_API_DEFCONFIG', 'modd_core_emu')
     monkeypatch.setenv('MODD_API_FWSC', '/tmp/x.fwsc')
-    assert mod.api_fwsc('modd_emu') == Path('/tmp/x.fwsc')
+    assert mod.api_fwsc('modd_core_emu') == Path('/tmp/x.fwsc')

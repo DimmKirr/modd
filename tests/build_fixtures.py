@@ -14,8 +14,8 @@ import fm1_paths  # noqa: E402
 
 
 def defconfig_name():
-    """Return the active defconfig name (e.g. 'modd', 'modd_emu')."""
-    return os.environ.get('MODD_DEFCONFIG', 'modd')
+    """Return the active defconfig name (e.g. 'modd_core', 'modd_core_emu')."""
+    return os.environ.get('MODD_DEFCONFIG', 'modd_core')
 
 
 def fwsc_path(defconfig=None):

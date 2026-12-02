@@ -5,7 +5,7 @@
 
 Palette table: every hex literal in ui_palettes.h fits uint16_t.
 
-Run: python tools/build/check_colors.py [--palette-dir build/modd/gen/modd]
+Run: python tools/build/check_colors.py [--palette-dir build/modd_core/gen/modd]
 Called automatically by build.py after genconfig.
 """
 import argparse
@@ -41,7 +41,7 @@ def check_palette(palette_dir: Path) -> list[str]:
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--palette-dir', type=Path,
-                    default=ROOT / 'build' / 'modd' / 'gen' / 'modd')
+                    default=ROOT / 'build' / 'modd_core' / 'gen' / 'modd')
     args = ap.parse_args()
 
     errors = []

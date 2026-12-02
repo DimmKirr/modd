@@ -9,7 +9,7 @@ lwIP, FatFs and the upstream trees). LVGL is built as a library, so its objects 
 archive member. The figures are approximate: globals that clang merged (`.L_MergedGlobals.*`)
 and names no file defines show up as '(unattributed)'.
 
-    uv run python tools/build/mem_files.py build/modd [-n 12]
+    uv run python tools/build/mem_files.py build/modd_core [-n 12]
 """
 import argparse
 import re
@@ -208,7 +208,7 @@ def format_files(build_dir, n=8):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
-    ap.add_argument('build_dir', nargs='?', default='build/modd')
+    ap.add_argument('build_dir', nargs='?', default='build/modd_core')
     ap.add_argument('-n', type=int, default=8, help='entries per list (default 8)')
     args = ap.parse_args(argv)
     if not (Path(args.build_dir) / 'modd.map').exists():

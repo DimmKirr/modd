@@ -16,6 +16,7 @@ typedef struct { int fs_type; } FATFS;
 typedef struct { int pos; } DIR;
 typedef struct { char fname[13]; uint8_t fattrib; uint32_t fsize; } FILINFO;
 #define AM_HID 0x02
+#define AM_SYS 0x04
 #define AM_DIR 0x10
 
 static int mounts, unmounts;
@@ -37,6 +38,9 @@ static FRESULT f_closedir(DIR *dp) { (void)dp; return FR_OK; }
 
 enum { UHOST_DISCONNECTED, UHOST_ATTACHED, UHOST_ENUMERATED, UHOST_MSC_READY, UHOST_ERROR };
 static struct { int state; } uhost;
+static int usb_hub_msc_count;
+static int usb_hub_mount_msc_idx(int i) { (void)i; return 0; }
+static int msc_init_device(void) { return 0; }
 
 static void modd_log(const char *s) { (void)s; }
 static void modd_log_int(const char *s, int32_t v) { (void)s; (void)v; }

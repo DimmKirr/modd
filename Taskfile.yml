@@ -29,7 +29,7 @@ env:
 vars:
   # Hardware builds use JieLi clang 4.0.1 by default and write to build/<defconfig>/.
   # USE_OPEN_TOOLCHAIN=1 selects the open pi32v2 LLVM toolchain and build/<defconfig>-open/.
-  # Emulator tasks (modd_emu) override this to open in configs/Taskfile.yml.
+  # Emulator tasks (modd_core_emu) override this to open in configs/Taskfile.yml.
   # A shell env var always wins: USE_OPEN_TOOLCHAIN=1 task build  forces open.
   # TC_SUFFIX is appended to every build/<defconfig> path below.
   # configs/Taskfile.yml repeats this expression and, being included, its copy is the one in
@@ -40,7 +40,7 @@ vars:
   OPEN_TOOLCHAIN_VERSION: pi32v2-23.1.5-5
   # Install root (contains bin/clang); the OPEN_TOOLCHAIN environment variable overrides it.
   OPEN_TOOLCHAIN_DIR: '{{env "OPEN_TOOLCHAIN" | default (printf "%s/.fm1-toolchain/open/%s" .HOME .OPEN_TOOLCHAIN_VERSION)}}'
-  BUILD_DIR: 'build/modd{{.TC_SUFFIX}}'
+  BUILD_DIR: 'build/modd_core{{.TC_SUFFIX}}'
   FM1_EMU_ROOT: '{{env "FM1_EMU_ROOT" | default "/Users/dmitry/dev/modd-fm/fm1-emu/.worktrees/master"}}'
   FM1_EMU_BIN: '{{.FM1_EMU_ROOT}}/target/release'
   FM1_WEB_DIR: '{{env "FM1_WEB_DIR" | default (printf "%s/_site" .FM1_EMU_ROOT)}}'
@@ -49,7 +49,7 @@ tasks:
   build:
     desc: Build modd firmware (alias for build:live)
     vars:
-      DEFCONFIG: '{{regexReplaceAll "^--defconfig[= ]+" (regexFind "--defconfig[= ]+[A-Za-z0-9_.-]+" .CLI_ARGS) "" | default "modd"}}'
+      DEFCONFIG: '{{regexReplaceAll "^--defconfig[= ]+" (regexFind "--defconfig[= ]+[A-Za-z0-9_.-]+" .CLI_ARGS) "" | default "modd_core"}}'
       _OPEN: '{{.OPEN | default .USE_OPEN}}'
       _TC: '{{if eq ._OPEN "1"}}-open{{end}}'
     cmds:
@@ -77,8 +77,8 @@ tasks:
         vars: { OPEN: '{{.OPEN}}' }
     vars:
       # The defconfig this run builds: the name after --defconfig in the arguments
-      # ("--defconfig name" or "--defconfig=name"), modd when there is none (.config).
-      DEFCONFIG: '{{regexReplaceAll "^--defconfig[= ]+" (regexFind "--defconfig[= ]+[A-Za-z0-9_.-]+" .CLI_ARGS) "" | default "modd"}}'
+      # ("--defconfig name" or "--defconfig=name"), modd_core when there is none (.config).
+      DEFCONFIG: '{{regexReplaceAll "^--defconfig[= ]+" (regexFind "--defconfig[= ]+[A-Za-z0-9_.-]+" .CLI_ARGS) "" | default "modd_core"}}'
       # The toolchain of this build: OPEN (1 or 0) when the calling task passes it (the emulator
       # tasks in configs/Taskfile.yml pass 1), otherwise the shell's USE_OPEN_TOOLCHAIN. A calling
       # task's env block does not reach this task, so the choice has to arrive as a variable.
@@ -210,9 +210,9 @@ tasks:
       - uv run --quiet python -m pytest tests/ -v --tier unit {{.CLI_ARGS}}
 
   test:api:
-    desc: Run the direct-API tests (Python drives the firmware over HTTP in fm1-live; modd_emu build)
+    desc: Run the direct-API tests (Python drives the firmware over HTTP in fm1-live; modd_core_emu build)
     cmds:
-      - task: modd:test:modd_emu:api
+      - task: modd:test:modd_core_emu:api
         vars: { CLI_ARGS: '{{.CLI_ARGS}}' }
 
   emulator:build:
@@ -376,11 +376,11 @@ tasks:
 
   flash:transporter:modd:
     desc: Flash modd firmware via Transporter (Pico wired to FM-1)
-    deps: [recover:download-stock-firmware, {task: "build:live", vars: {DEFCONFIG: "modd"}}]
+    deps: [recover:download-stock-firmware, {task: "build:live", vars: {DEFCONFIG: "modd_core"}}]
     vars:
       RECOVERY_DIR: '{{.ROOT_DIR}}/.scratch/examples/Transporter/pico-fork/recovery'
       STOCK_FWSC: '{{.ROOT_DIR}}/build/mvave-fm1-original-v15.fwsc'
-      FIRMWARE: '{{.ROOT_DIR}}/build/modd/modd.fwsc'
+      FIRMWARE: '{{.ROOT_DIR}}/build/modd_core/modd.fwsc'
     dir: '{{.RECOVERY_DIR}}'
     preconditions:
       - sh: test -f '{{.RECOVERY_DIR}}/fm1_transporter_recover.py'
@@ -614,11 +614,11 @@ tasks:
       - task: config:generate:local
 
   config:generate:local:
-    desc: Generate build/modd/gen/config.h from current .config
+    desc: Generate build/modd_core/gen/config.h from current .config
     cmds:
       - uv run --quiet python tools/build/genconfig.py
 
   config:generate:defconfig:
-    desc: Load a named defconfig and generate config.h (e.g. task config:generate:defconfig -- melodee)
+    desc: Load a named defconfig and generate config.h (e.g. task config:generate:defconfig -- modd_melodee)
     cmds:
       - uv run --quiet python tools/build/genconfig.py --defconfig {{.CLI_ARGS}}

@@ -78,13 +78,12 @@ def test_modd_default_walk_starts_on_home_not_files():
     steps = control_path(nav, config={'CONFIG_UDISK', 'CONFIG_SYS_MENU'})
     assert steps[0]['view'] == 'VIEW_HOME' and steps[0]['page'] != 'Files'
     demo = [s['page'] for s in steps if s['view'] == 'VIEW_DEMO']
-    assert len(demo) == 2, demo
+    assert demo == [], demo
 
 
 def test_modd_diagram_uses_the_theme_button_map():
     mermaid = generate_mermaid('modd')
-    assert 'BTN_FX_H[/"FX hold"/] -.-> sg_CONN' in mermaid
-    assert 'BTN_SAVE_H[/"SAVE hold"/] -.-> sg_DEMO' in mermaid
+    assert 'BTN_HOME_H[/"HOME hold"/] -.-> sg_SETTINGS' in mermaid
     # Files and modd are alternatives for HOME: distinct nodes, no cycle edge
     assert 'P_FILES_HOME' in mermaid and 'P_FILES_DEMO' in mermaid
     assert 'P_FILES_HOME <-..-> P_HOME' not in mermaid

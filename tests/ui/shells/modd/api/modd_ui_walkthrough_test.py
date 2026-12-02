@@ -14,11 +14,11 @@ The modd shell builds a page in its UI task, so phase 1 waits until /api/page na
 page (and the tab, for /modd/menu/<tab>); WX is captured once it holds a weather report.
 OCR and colour helpers: tests/ui/lcd_checks.py.
 
-Boots fm1-live with modd_emu (tests/api_fixtures.py). Results:
+Boots fm1-live with modd_core_emu (tests/api_fixtures.py). Results:
 tests/results/<datetimeISO>-<run>/modd_ui_walkthrough_test/.
 
 Usage:
-    task modd:test:modd_emu:api
+    task modd:test:modd_core_emu:api
     uv run --group ui-test python -m pytest tests/ui/shells/modd/api/modd_ui_walkthrough_test.py -v
 """
 import json

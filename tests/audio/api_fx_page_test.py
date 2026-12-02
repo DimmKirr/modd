@@ -3,7 +3,7 @@
 # Copyright (C) 2026 Dmitry Kireev (@DimmKirr)
 """API: one effect page, read and set over REST, on two builds whose audio paths differ.
 
-modd_emu: the modd effects host (CONFIG_FX_HOST, one master slot). modd_felucca_emu: the upstream stack included
+modd_core_emu: the modd effects host (CONFIG_FX_HOST, one master slot). modd_felucca_emu: the upstream stack included
 unchanged, whose INSERT is driven by upstream's track parameters. The test body is the same for both: GET /api/page
 lists the cards, GET /api/page/INSERT/set/<slot>/<value> sets one (no key, no encoder), the capture changes with a
 note playing, and setting it back restores it.
@@ -101,7 +101,7 @@ class FxPageMixin:
 
 class FxPageHostTest(FxPageMixin, ApiTestCase):
     """Path 1: the modd effects host. TYPE 0 OFF, then the units' types in one list: SOFT 1, HARD 2, FOLD 3, FUZZ 4."""
-    DEFCONFIG = 'modd_emu'
+    DEFCONFIG = 'modd_core_emu'
     FIRST_LABEL = 'TYPE'
     SETTINGS = ((1, 127), (0, 4))
     OFF = ((0, 0),)

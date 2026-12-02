@@ -24,20 +24,20 @@ Kconfiglib-based configuration. All commands go through [Taskfile](https://taskf
 
 ```
 task build                              # build modd firmware with JieLi (default for hardware)
-task build -- --defconfig modd_emu      # build a specific defconfig from configs/
-task modd:build:modd_emu                # same, via per-defconfig task (emulator defconfigs default to the open toolchain)
-USE_OPEN_TOOLCHAIN=1 task build         # force the open pi32v2 LLVM toolchain; output in build/modd-open/
-task modd:test:modd_emu:api             # build + API-test a specific defconfig
+task build -- --defconfig modd_core_emu      # build a specific defconfig from configs/
+task modd:build:modd_core_emu                # same, via per-defconfig task (emulator defconfigs default to the open toolchain)
+USE_OPEN_TOOLCHAIN=1 task build         # force the open pi32v2 LLVM toolchain; output in build/modd_core-open/
+task modd:test:modd_core_emu:api             # build + API-test a specific defconfig
 task build:live                         # build with source-change caching (the real build target)
 task flash                              # build if sources or .env changed, then flash over USB-MIDI
-task build:size-check DEFCONFIG=modd       # memory report of the last build (printed after every link too)
+task build:size-check DEFCONFIG=modd_core       # memory report of the last build (printed after every link too)
 task config                             # interactive menuconfig
 task config:generate:defconfig -- melodee  # load a preset defconfig and generate config.h
-task config:generate:local                # .config -> build/modd/gen/config.h
+task config:generate:local                # .config -> build/modd_core/gen/config.h
 task dock:modules -- /path/to/disk      # copy fm1-dock's prebuilt .dock modules to a USB disk / SD card root
 task test                               # run all tests (unit, then direct-API)
 task test:unit                          # Python unit tests only
-task test:api                           # build modd_emu, drive it over HTTP in fm1-live
+task test:api                           # build modd_core_emu, drive it over HTTP in fm1-live
 task vendor:patch                       # copy the patched upstream files to build/<defconfig>/gen/patched/ (task build runs it; -- --defconfig <name>)
 task vendor:patches:check               # every patch has its header and applies to the commit in vendir.lock.yml (CI, after vendor:sync)
 task vendor:build                       # (testing) build all upstream firmwares
@@ -48,7 +48,7 @@ task debug:usb -- --follow              # same + tail all log lines
 task logs:debug                         # full debug dump: build facts, crash record, log ring + tail
 ```
 
-**Important: never call `python tools/build.py` directly.** Always use `task build`. The Taskfile sets required env vars (`JIELI_TOOLCHAIN`, `AC79_SDK`), downloads the toolchain if missing, and ensures vendored dependencies are present. Without the Taskfile, `build.py` will fail with `JIELI_TOOLCHAIN not set`. No arguments builds the default modd defconfig; pass `-- --defconfig <name>` for others.
+**Important: never call `python tools/build.py` directly.** Always use `task build`. The Taskfile sets required env vars (`JIELI_TOOLCHAIN`, `AC79_SDK`), downloads the toolchain if missing, and ensures vendored dependencies are present. Without the Taskfile, `build.py` will fail with `JIELI_TOOLCHAIN not set`. No arguments builds the default modd_core defconfig; pass `-- --defconfig <name>` for others.
 
 `task build` delegates to `build:live`, which has source-change caching (skips when sources and `.env` are unchanged). The cache is kept per defconfig: each `--defconfig <name>` has its own checksum, and `task modd:build:<name>` shares it. Use `build:live` only when you need to reference the cacheable target directly (e.g. as a dependency).
 
@@ -75,13 +75,13 @@ Before committing: `task docs` (about 5-6 minutes: two firmware builds plus emul
 
 ### .config and defconfigs
 
-`.config` is a symlink to `configs/modd_defconfig`, the main development profile. Do not replace it with a regular file. To build with a different defconfig from `configs/`, pass `--defconfig <name>` (without the `_defconfig` suffix):
+`.config` is a symlink to `configs/modd_core_defconfig`, the main development profile. Do not replace it with a regular file. To build with a different defconfig from `configs/`, pass `--defconfig <name>` (without the `_defconfig` suffix):
 
 ```
-task build -- --defconfig modd_emu      # builds with configs/modd_emu_defconfig
+task build -- --defconfig modd_core_emu      # builds with configs/modd_core_emu_defconfig
 ```
 
-Generated files go to `build/<defconfig>/gen/config.h` (e.g. `build/modd/gen/config.h`).
+Generated files go to `build/<defconfig>/gen/config.h` (e.g. `build/modd_core/gen/config.h`).
 
 ## Architecture
 
@@ -188,10 +188,10 @@ tools/
   ```
   LD_LIBRARY_PATH=~/.fm1-toolchain/x86libs/lib \
     ~/.fm1-toolchain/x86libs/lib/ld-linux-x86-64.so.2 \
-    ~/.fm1-toolchain/toolchain/common/bin/objdump -d build/modd/modd.elf
+    ~/.fm1-toolchain/toolchain/common/bin/objdump -d build/modd_core/modd.elf
   ```
   The vendor build shim (`.scratch/tools/vendor-build/tc-shim.sh`) follows the same logic. The non-native Linux runners need x86-64 glibc/libstdc++, looked up in this order: `JIELI_X86_GLIBC`/`JIELI_X86_STDCPP` (the `flake.nix` dev shell exports both on aarch64), `~/.fm1-toolchain/x86libs`, then the first match in the nix store.
-- **Two toolchains**: Hardware defconfigs (modd, felucca) default to JieLi clang 4.0.1 (x86-64 binary, `build/<defconfig>/`). Emulator defconfigs (modd_emu) default to the open pi32v2 LLVM toolchain (`jvitkauskas/pi32v2-llvm`, clang + `ld.lld`, native binaries, `build/<defconfig>-open/`; release pinned by `OPEN_TOOLCHAIN_VERSION` in `Taskfile.yml`). `USE_OPEN_TOOLCHAIN=1` or `=0` in the shell overrides either default. CI and releases use JieLi. Paths in this file written as `build/<defconfig>/` mean the directory of the toolchain in use. Flashing an open-toolchain image needs `OPEN_TOOLCHAIN_FLASH_OK=1`: the open build boots on a real FM-1 (2026-11-20) but hardware smoke checks are not done. See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#toolchains-open-default-and-jieli).
+- **Two toolchains**: Hardware defconfigs (modd_core, modd_felucca) default to JieLi clang 4.0.1 (x86-64 binary, `build/<defconfig>/`). Emulator defconfigs (modd_core_emu) default to the open pi32v2 LLVM toolchain (`jvitkauskas/pi32v2-llvm`, clang + `ld.lld`, native binaries, `build/<defconfig>-open/`; release pinned by `OPEN_TOOLCHAIN_VERSION` in `Taskfile.yml`). `USE_OPEN_TOOLCHAIN=1` or `=0` in the shell overrides either default. CI and releases use JieLi. Paths in this file written as `build/<defconfig>/` mean the directory of the toolchain in use. Flashing an open-toolchain image needs `OPEN_TOOLCHAIN_FLASH_OK=1`: the open build boots on a real FM-1 (2026-11-20) but hardware smoke checks are not done. See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#toolchains-open-default-and-jieli).
 - **Finding the toolchain**: `task build` sets `JIELI_TOOLCHAIN` and `AC79_SDK` automatically and downloads the toolchain if missing. In CI, `dimmkirr/setup-fm1-toolchain@v1` handles the same setup.
 - **Toolchain paths** (check in order):
   1. `$JIELI_TOOLCHAIN` / `$AC79_SDK` env vars (if set, used as-is)
@@ -268,7 +268,7 @@ Research data: `.scratch/fw-test.json` (firmware catalog), `.scratch/kconfig-sub
 
 ## LVGL
 
-The modd shell (`CONFIG_UI_SHELL_MODD`, `firmware/src/ui/shells/modd/`, defconfigs `modd` and `modd_emu`; the main shell) is drawn with LVGL 9.6 widgets. **Before any LVGL work (a widget, a style, the shell, input, the display port, `lv_conf.h`), read the vendored manual.** Do not work from LVGL 8 knowledge or from tutorials on the web: names, signatures and behaviour differ.
+The modd shell (`CONFIG_UI_SHELL_MODD`, `firmware/src/ui/shells/modd/`, defconfigs `modd_core` and `modd_core_emu`; the main shell) is drawn with LVGL 9.6 widgets. **Before any LVGL work (a widget, a style, the shell, input, the display port, `lv_conf.h`), read the vendored manual.** Do not work from LVGL 8 knowledge or from tutorials on the web: names, signatures and behaviour differ.
 
 - Manual: `docs/lvgl/docs/src/**/*.mdx` (a widget: `widgets/<name>.mdx`; styles and themes: `common-widget-features/styles/`; encoder and groups: `main-modules/indev/`; subjects: `main-modules/data_binding/`). Examples: `docs/lvgl/examples/`.
 - Headers: `firmware/vendor/lvgl/include/lvgl/`. Where the manual and a header disagree, the header is what compiles.
@@ -295,7 +295,7 @@ defconfigs are implemented.
 ### Direct-API tests (fm1-live + HTTP)
 
 ```
-task test:api                           # builds modd_emu, runs tests/**/api_*_test.py and tests/ui/shells/modd/api/
+task test:api                           # builds modd_core_emu, runs tests/**/api_*_test.py and tests/ui/shells/modd/api/
 ```
 
 `ApiTestCase` (`tests/api_fixtures.py`) boots fm1-live per test class with a port forward to the firmware's REST API and drives everything over HTTP GET: pages (`/modd/<page>`, `/api/page`), panel input ORed into the key scan (`/api/input/...`, `CONFIG_RPC_INPUT`), the audio output (`/api/audio/capture`, `CONFIG_RPC_AUDIO_TAP`), memory (`/api/mem/...`, `CONFIG_RPC_MEM`), LCD and log. Routes live in `API_ROUTES[]` (`firmware/src/rpc/api_ctl.c`); `task build` generates the OpenAPI 3.1 document from the C (`tools/codegen/gen_openapi.py`, prose from `docs/api/openapi.overlay.yaml`) into `build/<defconfig>/openapi.json`, served at `GET /openapi.json` (`CONFIG_RPC_OPENAPI`). The generator stops the build on a handler it cannot read and says what to change; rules in docs/TESTING.md, "Writing a REST handler". Boot, audio, engine, USB-safety and weather tests live here; `test:unit` skips them (except `tests/usb/usb_otg_presence_safety_test.py`, which runs under both). fm1-emu's NAT allows ~24 connections per 30 s, so the client spaces its requests (see docs/TESTING.md, "Direct-API tests").
@@ -329,8 +329,8 @@ Code ported from Felucca works one control tick at a time (`CTL`, 32 frames): it
 
 GitHub Actions (`.github/workflows/ci.yml`) has two jobs. The `test` job installs the tools
 pinned in `.mise.toml` with `mise install`, syncs `uv.lock`, runs `task test:unit`, installs the
-SDK and compiler with `dimmkirr/setup-fm1-toolchain@v1`, and builds the production `modd`
-firmware with `task build` (JieLi compiler, `build/modd/modd.fwsc`). Its `tests/results/` is kept
+SDK and compiler with `dimmkirr/setup-fm1-toolchain@v1`, and builds the production `modd_core`
+firmware with `task build` (JieLi compiler, `build/modd_core/modd.fwsc`). Its `tests/results/` is kept
 as the `test-results` artifact, and for releases it packages the release bundle from that build.
 The `api` job runs `task test:api` and is off unless the repository variable `FM1_EMU_REF` names
 a ref of `DimmKirr/fm1-emu` that has the `fm1-live` port forward and NAT fix (not pushed or

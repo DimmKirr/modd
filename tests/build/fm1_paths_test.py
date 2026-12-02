@@ -29,8 +29,8 @@ def test_rule(monkeypatch, value, is_open):
     _set(monkeypatch, value)
     assert fm1_paths.open_toolchain() is is_open
     suffix = '-open' if is_open else ''
-    assert fm1_paths.build_dir('modd') == ROOT / 'build' / f'modd{suffix}'
-    assert fm1_paths.fwsc_path('modd') == ROOT / 'build' / f'modd{suffix}' / 'modd.fwsc'
+    assert fm1_paths.build_dir('modd_core') == ROOT / 'build' / f'modd_core{suffix}'
+    assert fm1_paths.fwsc_path('modd_core') == ROOT / 'build' / f'modd_core{suffix}' / 'modd.fwsc'
 
 
 @pytest.mark.parametrize('value', [None, '', '0', '1', 'yes'])
@@ -38,8 +38,8 @@ def test_fixtures_agree_with_the_resolver(monkeypatch, value):
     for k in OVERRIDES:
         monkeypatch.delenv(k, raising=False)
     _set(monkeypatch, value)
-    assert build_fixtures.fwsc_path('modd_emu') == fm1_paths.fwsc_path('modd_emu')
-    assert api_fixtures.api_fwsc('modd_emu') == fm1_paths.fwsc_path('modd_emu')
+    assert build_fixtures.fwsc_path('modd_core_emu') == fm1_paths.fwsc_path('modd_core_emu')
+    assert api_fixtures.api_fwsc('modd_core_emu') == fm1_paths.fwsc_path('modd_core_emu')
 
 
 def test_build_py_has_no_rule_of_its_own():

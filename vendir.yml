@@ -132,17 +132,21 @@ directories:
   contents:
   - path: .
     lazy: true
-    http:
-      # FatFs R0.15 by ChaN. Project config lives in firmware/src/udisk/
-      # (ffconf.h, diskio.h); only the pristine core is vendored.
-      url: https://elm-chan.org/fsw/ff/arc/ff15.zip
-      sha256: e0d76654d877e6c74be5ea3c395808794d495169514e98cbf6046168b8f4f070
+    git:
+      # FatFs R0.15 by ChaN (GitHub mirror; elm-chan.org returns 403 from CI).
+      # Project config lives in firmware/src/udisk/ (ffconf.h, diskio.h);
+      # only the pristine core is vendored.
+      url: https://github.com/abbrev/fatfs
+      ref: R0.15
+      depth: 1
     includePaths:
     - LICENSE.txt
     - source/00readme.txt
     - source/00history.txt
     - source/ff.c
     - source/ff.h
+    excludePaths:
+    - .git/**
 
 - path: firmware/vendor/lvgl
   contents:

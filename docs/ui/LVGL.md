@@ -62,7 +62,7 @@ Everything is under `firmware/src/ui/shells/modd/`.
 | LEDs | `leds.c` |
 | Strip height, draw buffers, the LCD hook | `port.c` |
 | The UI task's stack | `firmware/src/modd.c`, `ui_stack` under `CONFIG_UI_SHELL_MODD` |
-| What the firmware build contains | `configs/modd_defconfig` |
+| What the firmware build contains | `configs/modd_core_defconfig` |
 
 A setting needs no shell change: `settings.c` builds a switch or a drop-down list for
 every item of `SYS_MENU[]` (`firmware/contracts/modd_sys_menu.h`).
@@ -204,26 +204,26 @@ A theme only styles widgets. Page layout stays in the `page_*.c` files.
 ## Build, preview, measure
 
 ```sh
-task build -- --defconfig modd          # or: task modd:build:modd
+task build -- --defconfig modd_core          # or: task modd:build:modd_core
 ```
 
 | Preview | Command or place |
 |---------|------------------|
 | Screenshots | `docs/ui/shells/modd/screenshots/`; regenerate with `uv run python tools/codegen/gen_ui_screenshots.py modd` |
-| Native emulator | `$FM1_EMU_ROOT/target/release/fm1-live --fwsc build/modd/modd.fwsc --wifi oss --net internet` |
-| API tests, with LCD screenshots | `task test:api` (build `modd_emu`; tests in `tests/ui/shells/modd/api/`; pictures in `tests/results/<time>-<run>/modd_api_test/screenshots/lcd/`) |
-| Browser emulator | serve `$FM1_EMU_ROOT/_site/` and load `build/modd/modd.fwsc` (not yet tried with this shell) |
+| Native emulator | `$FM1_EMU_ROOT/target/release/fm1-live --fwsc build/modd_core/modd.fwsc --wifi oss --net internet` |
+| API tests, with LCD screenshots | `task test:api` (build `modd_core_emu`; tests in `tests/ui/shells/modd/api/`; pictures in `tests/results/<time>-<run>/modd_api_test/screenshots/lcd/`) |
+| Browser emulator | serve `$FM1_EMU_ROOT/_site/` and load `build/modd_core/modd.fwsc` (not yet tried with this shell) |
 | Hardware-like timing | add `FM1_STRICT=1`: timed SPI, faults on misaligned access |
 
 For the emulator's WiFi the firmware must be built with its access point:
-`WIFI_SSID=Home WIFI_PASSWORD=fm1pass task build -- --defconfig modd`. Without
+`WIFI_SSID=Home WIFI_PASSWORD=fm1pass task build -- --defconfig modd_core`. Without
 `--wifi oss` the WiFi task scans for a chip that is not there and holds the CPU for
 about 450 ms at a time; the UI is sluggish and short presses can be lost.
 
 There is no stand-alone HTML preview of the shell. The emulators run the real firmware,
 which is the preview.
 
-Size comes from the linker map, `build/modd/modd.map`; the figures measured so far
+Size comes from the linker map, `build/modd_core/modd.map`; the figures measured so far
 are in [THEME.md](themes/modd/THEME.md#measured-cost).
 
 ## Tools and projects to learn from

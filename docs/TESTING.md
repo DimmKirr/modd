@@ -31,7 +31,7 @@ On Ubuntu, add `--with-deps` to install required system libraries too.
 ```sh
 task test           # both suites (unit, then API)
 task test:unit      # Python unit tests only
-task test:api       # builds modd_emu, modd and felucca, runs the API tests in fm1-live
+task test:api       # builds modd_core_emu, modd and felucca, runs the API tests in fm1-live
 ```
 
 With mise activated in your shell, `mise exec --` prefix is optional.
@@ -109,7 +109,7 @@ A test that logs its own events calls `io_log.log(kind, detail, seconds, count=F
 
 Python drives the firmware over HTTP; no browser. `ApiTestCase`
 (`tests/api_fixtures.py`) boots one fm1-live per test class with the
-`modd_emu` build (`--usb ethernet --net internet --forward <port>:9222`),
+`modd_core_emu` build (`--usb ethernet --net internet --forward <port>:9222`),
 waits for `/api/info`, and stops the process afterwards. Every step after that
 is a GET to the firmware's own REST API. The full reference is the OpenAPI 3.1
 document each build generates from its C code (see
@@ -134,12 +134,12 @@ releases (`tap`, `hold`) are done by the firmware in firmware time. A list of
 note keys is pressed in one store, so a chord lands on one scan frame.
 
 ```
-task test:api                          # = task modd:test:modd_emu:api: build, then every API test
+task test:api                          # = task modd:test:modd_core_emu:api: build, then every API test
 RPC_HOST=10.0.2.15:9222 uv run python -m pytest tests/boot/api_boot_test.py   # a running target
 ```
 
-`task test:api` builds `modd_emu` with the open toolchain (`build/modd_emu-open/`) and tests that
-package; `USE_OPEN_TOOLCHAIN=0 task test:api` does both with JieLi (`build/modd_emu/`). An
+`task test:api` builds `modd_core_emu` with the open toolchain (`build/modd_core_emu-open/`) and tests that
+package; `USE_OPEN_TOOLCHAIN=0 task test:api` does both with JieLi (`build/modd_core_emu/`). An
 emulator build (`CONFIG_EMU`) joins fm1-live's access point with the WiFi credentials in its
 defconfig: `WIFI_SSID` and `WIFI_PASSWORD` from `.env` reach hardware builds only
 (`tools/build/genconfig.py`).
@@ -149,9 +149,9 @@ defconfig: `WIFI_SSID` and `WIFI_PASSWORD` from `.env` reach hardware builds onl
 | `boot/api_boot_test.py` | Boot (API, IP, HOME, LCD, boot log); every button, encoder, note key and the pot reach the firmware |
 | `audio/api_audio_test.py` | The capture follows the output; Analog plays C4..G4 at pitch |
 | `audio/api_audio_engines_test.py` | Noise/Analog/FM6 sound, master volume, 12 dB balance, round trip, no bleed, LCD follows engine and track; SAMPLE, GRAIN, SLICE and ADPCM sound on the `modd_felucca_emu` build (built separately: `task build -- --defconfig modd_felucca_emu`) |
-| `usb/usb_otg_presence_safety_test.py` | Every defconfig enables USB; the UBOOT SysEx key (the `task flash` path) is in the modd, modd_emu and felucca binaries that `task test:api` builds first in parallel; melodee and sloop config-only. Live (fm1-live, about 3 s): production `modd` with a computer on the port enumerates as USB-MIDI, stays on the bus (the OTG port keeps device mode while a computer drives it), and reboots into the updater on the UBOOT key. Also runs in `test:unit` (a binary not built skips) |
+| `usb/usb_otg_presence_safety_test.py` | Every defconfig enables USB; the UBOOT SysEx key (the `task flash` path) is in the modd_core, modd_core_emu and modd_felucca binaries that `task test:api` builds first in parallel; modd_melodee and modd_sloop config-only. Live (fm1-live, about 3 s): production `modd_core` with a computer on the port enumerates as USB-MIDI, stays on the bus (the OTG port keeps device mode while a computer drives it), and reboots into the updater on the UBOOT key. Also runs in `test:unit` (a binary not built skips) |
 | `net/api_weather_test.py` | Weather from open-meteo, PLAY refresh, revisit |
-| `wifi/api_wifi_need_test.py` | The radio follows the WIFI setting and the network need: WIFI off then on with WiFi as the only link (the panel is pressed through `fm1-live --cdp`, because the API travels over WiFi), WiFi stepping aside while USB ethernet has an address, and a boot with WIFI saved as off (fm1-live restarted on the same `--flash` image; needs `xdotool`). Off means powered down: the log shows `wifi: deinit done`, on again a second `wifi: init done`, and the WiFi task stack keeps 512 bytes free. Each class boots fm1-live with its own flags; `task modd:test:modd_emu:api:wifi` runs the API tests with WiFi as the only link |
+| `wifi/api_wifi_need_test.py` | The radio follows the WIFI setting and the network need: WIFI off then on with WiFi as the only link (the panel is pressed through `fm1-live --cdp`, because the API travels over WiFi), WiFi stepping aside while USB ethernet has an address, and a boot with WIFI saved as off (fm1-live restarted on the same `--flash` image; needs `xdotool`). Off means powered down: the log shows `wifi: deinit done`, on again a second `wifi: init done`, and the WiFi task stack keeps 512 bytes free. Each class boots fm1-live with its own flags; `task modd:test:modd_core_emu:api:wifi` runs the API tests with WiFi as the only link |
 | `ui/shells/modd/api/modd_api_test.py`, `modd_ui_walkthrough_test.py` | Pages, page data, every control, palettes, hints, DEMO, audio; OCR and colours on every page |
 
 **Connection budget.** Each request is one TCP connection (`Connection:
@@ -550,8 +550,8 @@ GitHub Actions (`.github/workflows/ci.yml`) has two jobs. Setup in both uses `mi
 and `uv sync --locked`; `dimmkirr/setup-fm1-toolchain@v1` installs the SDK and compiler.
 
 The `test` job runs on pull requests, pushes to `main` and manual runs. It runs
-`task test:unit`, then builds the production firmware with `task build` (defconfig `modd`,
-JieLi compiler, so `build/modd/modd.fwsc`). It saves `tests/results/` in the `test-results`
+`task test:unit`, then builds the production firmware with `task build` (defconfig `modd_core`,
+JieLi compiler, so `build/modd_core/modd.fwsc`). It saves `tests/results/` in the `test-results`
 Actions artifact for 14 days, including when a step fails. Tests that need a build, the
 toolchain or fm1-live skip on the runner when those are missing.
 
@@ -575,7 +575,7 @@ workflow with `release_bundle` set (the `test` job only; the `api` job does not 
 then publishes only if that workflow succeeds. The release uses the exact firmware built and
 unit-tested there; it does not rebuild it.
 
-Release assets: `modd.fwsc`, `modd.config` (`build/modd/gen/.config`, the resolved configuration
+Release assets: `modd.fwsc`, `modd.config` (`build/modd_core/gen/.config`, the resolved configuration
 of that build, written before WiFi and API-key values from the environment are applied, so it
 holds no secrets), tagged source archive, license notices and `SHA256SUMS`. Screenshots are
 added only when the results artifact contains any, which it does not for tags. `dev.yml`
@@ -597,7 +597,7 @@ task emulator:build EMU_SOURCE=/path/to/fm1-emu
 An fm1-emu with the WiFi chip (`--oss-wifi`, from 0.4.x) carries the
 firmware's clean-room driver through scan, WPA2, DHCP, DNS and HTTP to a
 virtual AP, "Home" with the password "fm1pass", and with `--internet` to the
-real network behind it. `task modd:test:modd_emu:api:wifi` runs the API tests
+real network behind it. `task modd:test:modd_core_emu:api:wifi` runs the API tests
 with WiFi as the only link (`fm1-live --wifi oss --net internet`), including
 the weather test.
 
@@ -605,7 +605,7 @@ the weather test.
 
 The firmware includes a JSON-RPC server that accepts commands over WebSocket
 on port 9222, plus a REST API over plain HTTP. It runs inside the firmware's
-lwIP TCP/IP stack, enabled by `CONFIG_RPC=y` (the `modd_emu` defconfig
+lwIP TCP/IP stack, enabled by `CONFIG_RPC=y` (the `modd_core_emu` defconfig
 has it on).
 
 ### Architecture
@@ -690,10 +690,10 @@ connect to the WebSocket:
 
 ```sh
 # 1. Build firmware with RPC enabled:
-task build -- --defconfig modd_emu
+task build -- --defconfig modd_core_emu
 
 # 2. Run fm1-live with port forwarding:
-fm1-live --fwsc build/modd_emu-open/modd.fwsc \
+fm1-live --fwsc build/modd_core_emu-open/modd.fwsc \
          --wifi oss --net internet \
          --forward 9222:9222
 
@@ -718,7 +718,7 @@ Direct-API tests above);
 
 ### RPC defconfig
 
-`configs/modd_emu_defconfig` enables the RPC server and auto-connecting
+`configs/modd_core_emu_defconfig` enables the RPC server and auto-connecting
 USB ethernet (so the emulator's `--usb ethernet` link brings up lwIP without
 a menu visit):
 

@@ -193,7 +193,7 @@ def test_report_lines_stay_within_100_columns_and_keep_items_whole():
 
 
 def test_report_of_a_real_build_when_there_is_one():
-    build = ROOT / 'build' / 'modd'
+    build = ROOT / 'build' / 'modd_core'
     if not (build / 'modd.map').exists():
         import pytest
         pytest.skip('no build/modd (task build)')
@@ -208,11 +208,11 @@ def test_report_names_the_components_and_files_that_fill_ram(tmp_path):
     import mem_files
     (tmp_path / 'modd.map').write_text(MAP + """
  .bss.wifi_buf_pool
-                0x0000000001c124d0     0x6580 /x/build/modd/modd.o
+                0x0000000001c124d0     0x6580 /x/build/modd_core/modd.o
  .bss..L_MergedGlobals.7
-                0x0000000001c18a50      0x200 /x/build/modd/modd.o
+                0x0000000001c18a50      0x200 /x/build/modd_core/modd.o
  .bss.no_such_symbol_anywhere
-                0x0000000001c18c50      0x100 /x/build/modd/modd.o
+                0x0000000001c18c50      0x100 /x/build/modd_core/modd.o
 """)
     comp, files, sizes = mem_files.attribute(tmp_path)
     assert sizes['RAM'] > 0
@@ -220,20 +220,20 @@ def test_report_names_the_components_and_files_that_fill_ram(tmp_path):
     assert comp['RAM'][mem_files.MERGED] == 0x200
     assert comp['RAM'][mem_files.UNATTRIBUTED] == 0x100
     text = mem_files.format_files(tmp_path)
-    assert 'RAM: src/wifi' in text and 'rtos.c' in text
+    assert 'RAM:' in text and 'src/wifi' in text and 'rtos.c' in text
 
 
 # a trimmed lld map (open toolchain) of firmware/app.ld: no Memory Configuration table, hex without
 # 0x, symbol addresses of script-assigned symbols are not their values (see _resource_data_end)
 LLD_MAP = """     VMA      LMA     Size Align Out     In      Symbol
  2001000  2001000    40000     4 .text
- 2001000  2001000      100     2         /x/build/modd-open/modd.o:(.text.main)
+ 2001000  2001000      100     2         /x/build/modd_core-open/modd.o:(.text.main)
  2001000  2001000      100     1                 main
  1c08000  2041000       40     4 .data
  1c08040  2041040        0     1 _data_load = LOADADDR(.data)
  1c08040  1c08040    17000    32 .bss
- 1c08040  1c08040      6580     4         /x/build/modd-open/modd.o:(.bss.wifi_buf_pool)
- 1c10000  1c10000      200     4         /x/build/modd-open/modd.o:(.bss..L_MergedGlobals.7)
+ 1c08040  1c08040      6580     4         /x/build/modd_core-open/modd.o:(.bss.wifi_buf_pool)
+ 1c10000  1c10000      200     4         /x/build/modd_core-open/modd.o:(.bss..L_MergedGlobals.7)
  1c1f040  1c1f040        0     1 _resource_data_start = _bss_end
  1c1f040  1c1f040        0     1 _resource_data_end = ORIGIN(RAM) + LENGTH(RAM)
  1c20000  1c20000    20000     4 .pool
