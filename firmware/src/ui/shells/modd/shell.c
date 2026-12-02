@@ -440,7 +440,6 @@ static void shell_init(void)
     lvt_styles_init();
     lvt_theme_apply();
     lvt_hints_init();
-    kbd_init_overlay();
     lvt_toast_init();
 }
 
