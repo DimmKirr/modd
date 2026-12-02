@@ -663,6 +663,8 @@ static int usb_hub_discover_device(uint8_t addr, uint8_t parent_hub,
         if (uac_wanted && !uhost.uac_ep_out) {
             if (usb_audio_host_parse_config(addr, cfg, total)) {
                 uac_cfg_value = cfg->bConfigurationValue;
+                uhost.uac_hub_addr = parent_hub;
+                uhost.uac_hub_port = parent_port;
                 if (usb_audio_host_attach() == 0)
                     modd_log_int("hub: USB DAC at addr=", addr);
             } else {

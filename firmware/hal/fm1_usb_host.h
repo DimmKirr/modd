@@ -121,6 +121,8 @@ typedef struct {
     uint8_t  uac_alt;         /* active alt setting on the streaming iface */
     uint8_t  uac_if_streaming;/* bInterfaceNumber of the AS interface */
     uint8_t  uac_addr;        /* USB address of the audio device */
+    uint8_t  uac_hub_addr;    /* hub address (0 = direct, no hub) */
+    uint8_t  uac_hub_port;    /* port on the hub */
     uint8_t  uac_ep0_mps;     /* its bMaxPacketSize0 */
     uint8_t  uac_channels;    /* number of audio channels (2 = stereo) */
     uint8_t  uac_bit_depth;   /* bits per sample (16, 24, 32) */

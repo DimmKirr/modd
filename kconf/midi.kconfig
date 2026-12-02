@@ -96,6 +96,16 @@ config USB_DAC_MUTE_CODEC
       and re-enable it when the DAC stops. Eliminates analog noise from
       the codec output stage. Adds a brief click on transitions.
 
+config USB_DAC_VOL_POLL
+    bool "Send volume SET_CUR while ISO is streaming"
+    depends on USB_AUDIO_HOST
+    default n
+    help
+      When enabled, the volume knob sends SET_CUR control transfers to the
+      DAC during ISO streaming. Currently causes bus errors on FS hubs
+      (SIE can't multiplex EP0 and EP3). Leave off until pause-ISO is
+      implemented.
+
 config EDITOR
     bool "SysEx web editor protocol"
     depends on USB

@@ -57,6 +57,11 @@ static uint8_t uac_fu_has_mute; /* FU supports mute control */
 static uint8_t uac_fu_has_vol;  /* FU supports volume control */
 static uint8_t uac_ac_iface;    /* AudioControl interface number */
 
+static int16_t uac_vol_min;     /* GET_MIN: lowest volume (large negative, 1/256 dB) */
+static int16_t uac_vol_max;     /* GET_MAX: highest volume (usually 0 = 0 dB) */
+static int32_t uac_vol_last_pot; /* last pot value sent to DAC (-1 = none) */
+static uint8_t uac_data_logged;  /* one-shot: first non-zero ISO frame logged */
+
 /* ---- Helpers ---- */
 
 static uint32_t uac_read24le(const uint8_t *p)
@@ -67,8 +72,30 @@ static uint32_t uac_read24le(const uint8_t *p)
 static void uac_select(void)
 {
     usb_host_sie_wr(SIE_FADDR, uhost.uac_addr);
-    FM1_EP_TXFUNCADDR(USB_AUDIO_HOST_EP) = uhost.uac_addr;
     uhost.ep0_mps = uhost.uac_ep0_mps;
+    /* EP0 hub routing for control transfers (EP0 is shared with MSC) */
+    if (uhost.uac_hub_addr)
+        usb_hub_route_ep(0, uhost.uac_addr, uhost.uac_hub_addr, uhost.uac_hub_port);
+}
+
+/* Map pot value (0-1023) to UAC1 volume and send SET_CUR.
+ * Skips the transfer if the pot hasn't moved enough since the last send. */
+static void uac_set_volume(int32_t pot)
+{
+    if (!uac_fu_has_vol || !uac_fu_id) return;
+    if (uac_vol_last_pot >= 0 &&
+        pot - uac_vol_last_pot < 8 && pot - uac_vol_last_pot > -8)
+        return;
+    uac_vol_last_pot = pot;
+    int32_t range = (int32_t)uac_vol_max - (int32_t)uac_vol_min;
+    int16_t vol = (int16_t)((int32_t)uac_vol_min + (range * pot) / 1023);
+    uint8_t vbuf[2];
+    vbuf[0] = (uint8_t)(vol & 0xFF);
+    vbuf[1] = (uint8_t)((vol >> 8) & 0xFF);
+    uint16_t fu_windex = (uint16_t)((uac_fu_id << 8) | uac_ac_iface);
+    uac_select();
+    usb_control_msg(0x21, UAC_SET_CUR,
+                    (UAC_FU_VOLUME_CTL << 8), fu_windex, vbuf, 2);
 }
 
 static int uac_rate_supported(const uint8_t *fmt, uint32_t rate)
@@ -269,14 +296,16 @@ static int usb_audio_host_attach(void)
     int r;
     uac_select();
 
-    /* SET_CONFIGURATION */
+    /* #4 SET_CONFIGURATION */
     r = usb_control_msg(USB_DIR_OUT, USB_REQ_SET_CONFIG, uac_cfg_value, 0, 0, 0);
     if (r < 0) { modd_log_int("uac: set cfg fail ", r); return r; }
+    modd_log_int("uac: set cfg ok val=", uac_cfg_value);
     usb_settle_ms(50);
 
-    /* SET_INTERFACE: activate the streaming alt setting */
+    /* #5 SET_INTERFACE: activate the streaming alt setting */
     r = usb_control_msg(0x01, 0x0B, uhost.uac_alt, uhost.uac_if_streaming, 0, 0);
     if (r < 0) { modd_log_int("uac: set iface fail ", r); return r; }
+    modd_log_int("uac: set iface ok alt=", uhost.uac_alt);
     usb_settle_ms(10);
 
     /* SET_CUR Sampling Frequency on the ISO endpoint */
@@ -302,28 +331,39 @@ static int usb_audio_host_attach(void)
             modd_log_int("uac: unmute r=", r);
         }
         if (uac_fu_has_vol) {
-            uint8_t vol_max[2];
-            r = usb_control_msg(0xA1, UAC_GET_MAX,
-                                (UAC_FU_VOLUME_CTL << 8), fu_windex, vol_max, 2);
+            uint8_t vbuf[2];
+            r = usb_control_msg(0xA1, UAC_GET_MIN,
+                                (UAC_FU_VOLUME_CTL << 8), fu_windex, vbuf, 2);
             if (r >= 0) {
-                modd_log_int("uac: vol max=", (int16_t)(vol_max[0] | (vol_max[1] << 8)));
-                r = usb_control_msg(0x21, UAC_SET_CUR,
-                                    (UAC_FU_VOLUME_CTL << 8), fu_windex, vol_max, 2);
-                modd_log_int("uac: vol set r=", r);
+                uac_vol_min = (int16_t)(vbuf[0] | (vbuf[1] << 8));
+                modd_log_int("uac: vol min=", uac_vol_min);
             }
+            r = usb_control_msg(0xA1, UAC_GET_MAX,
+                                (UAC_FU_VOLUME_CTL << 8), fu_windex, vbuf, 2);
+            if (r >= 0) {
+                uac_vol_max = (int16_t)(vbuf[0] | (vbuf[1] << 8));
+                modd_log_int("uac: vol max=", uac_vol_max);
+            }
+            uac_vol_last_pot = -1;
+            uac_set_volume(master_iir);
         }
     }
 
-    /* Configure SIE EP3 for isochronous TX */
+    /* EP3 hub routing registers don't work on this SoC (read back garbage),
+     * and writing to those addresses may corrupt other SIE state.
+     * The global FADDR is set by uac_select() before every ISO send;
+     * the hub routes by the device address in the token packet. */
+
+    /* #10 Configure SIE EP3 for isochronous TX */
     fm1_usb_ep_txbuf(USB_AUDIO_HOST_EP, uac_dma_tx);
     usb_host_sie_wr(SIE_INDEX, USB_AUDIO_HOST_EP);
+    usb_host_sie_wr(SIE_TXMAXP, 0xFFu);
     usb_host_sie_wr(SIE_TXCSR1, 0);
     usb_host_sie_wr(SIE_TXCSR1, 0x48u);
     usb_host_sie_wr(SIE_TXCSR2, 0x40u);
     usb_host_sie_wr(SIE_TXTYPE, (uint32_t)(USB_ISO_FS | uhost.uac_ep_out));
     usb_host_sie_wr(SIE_TXINTERVAL, 1);
     fm1_usb_ep_enable((1u << USB_BULK_HOST_EP) | (1u << USB_AUDIO_HOST_EP));
-
     uac_compute_frame_bytes();
     uac_ring_wr = 0;
     uac_ring_rd = 0;
@@ -345,6 +385,8 @@ static void usb_audio_host_detach(void)
 {
     if (!uac_streaming && uhost.state != UHOST_UAC_READY) return;
     uac_streaming = 0;
+    if (uhost.uac_hub_addr)
+        usb_hub_route_clear(0);
 #ifdef CONFIG_USB_DAC_MUTE_CODEC
     fm1_audio_unmute();
 #endif
@@ -354,6 +396,8 @@ static void usb_audio_host_detach(void)
     uac_src_prev[0] = 0;
     uac_src_prev[1] = 0;
     uhost.uac_ep_out = 0;
+    uhost.uac_hub_addr = 0;
+    uhost.uac_hub_port = 0;
     if (uhost.state == UHOST_UAC_READY)
         uhost.state = UHOST_ENUMERATED;
     modd_log("uac: detached");
@@ -371,6 +415,10 @@ static void usb_audio_host_init(void)
     uac_src_phase = 0;
     uac_src_prev[0] = 0;
     uac_src_prev[1] = 0;
+    uac_vol_min = 0;
+    uac_vol_max = 0;
+    uac_vol_last_pot = -1;
+    uac_data_logged = 0;
     uac_wanted = sys_settings.usb_audio_on;
 }
 
@@ -491,15 +539,27 @@ static void usb_audio_host_poll(void)
         modd_log_int("uac: empty ", (int32_t)uac_frames_empty);
         if (uac_iso_errors)
             modd_log_int("uac: iso err ", (int32_t)uac_iso_errors);
-        modd_log_int("uac: ring wr=", (int32_t)uac_ring_wr);
-        modd_log_int("uac: ring rd=", (int32_t)uac_ring_rd);
+        modd_log_int("uac: lag=", (int32_t)(uac_ring_wr - uac_ring_rd));
         modd_log_int("uac: feed_peak=", uac_feed_peak);
         uac_feed_peak = 0;
     }
 
+#ifdef CONFIG_USB_DAC_VOL_POLL
+    if (uac_fu_has_vol)
+        uac_set_volume(master_iir);
+#endif
+
     uint32_t wr = uac_ring_wr;
     uint32_t rd = uac_ring_rd;
     uint32_t avail = wr - rd;
+
+    /* Ring overrun clamp: if the ISR lapped the read pointer (avail > ring),
+     * snap rd to the freshest complete frame.  Without this, the read side
+     * gets stale/overwritten bytes (all zeros despite real audio in the ISR). */
+    if (avail > UAC_RING_SIZE) {
+        rd = wr - uac_frame_bytes;
+        avail = wr - rd;
+    }
 
     /* For 44.1 kHz: alternate 44 and 45 samples per frame */
     uint32_t send_bytes = uac_frame_bytes;
@@ -514,43 +574,53 @@ static void usb_audio_host_poll(void)
         send_bytes = base_samples * uhost.uac_channels * bps;
     }
 
-    if (avail < send_bytes) {
-        uac_frames_empty++;
-        return;
-    }
-
     uac_select();
 
-    /* Linearize from ring into dma buffer */
     uint32_t i;
-    for (i = 0; i < send_bytes; i++)
-        uac_dma_tx[i] = uac_ring[(rd + i) & (UAC_RING_SIZE - 1)];
+    if (avail < send_bytes) {
+        /* Ring empty: send silence so the DAC sees continuous ISO traffic */
+        uac_frames_empty++;
+        for (i = 0; i < send_bytes; i++)
+            uac_dma_tx[i] = 0;
+    } else {
+        /* Linearize from ring into dma buffer */
+        for (i = 0; i < send_bytes; i++)
+            uac_dma_tx[i] = uac_ring[(rd + i) & (UAC_RING_SIZE - 1)];
+    }
 
-    /* One-shot diagnostic: verify data content */
-    if (uac_frames_sent > 100 && uac_frames_sent < 110) {
-        int32_t peak = 0;
-        uint32_t j;
-        for (j = 0; j < send_bytes; j++) {
-            int32_t v = (int32_t)(int8_t)uac_dma_tx[j];
-            if (v < 0) v = -v;
-            if (v > peak) peak = v;
+    /* #13/#14 One-shot: log first ISO frame that carries real audio.
+     * Triggers once when feed_peak was non-zero (notes played). */
+    {
+        if (!uac_data_logged) {
+            int32_t peak = 0;
+            uint32_t j;
+            for (j = 0; j < send_bytes; j++) {
+                int32_t v = (int32_t)(int8_t)uac_dma_tx[j];
+                if (v < 0) v = -v;
+                if (v > peak) peak = v;
+            }
+            if (peak > 0) {
+                uac_data_logged = 1;
+                modd_log_int("uac: 1st peak=", peak);
+                modd_log_int("uac: 1st bytes=", (int32_t)send_bytes);
+                modd_log_int("uac: 1st faddr=", (int32_t)usb_host_sie_rd(SIE_FADDR));
+                modd_log_int("uac: 1st lag=", (int32_t)(wr - rd));
+            }
         }
-        modd_log_int("uac: peak=", peak);
-        usb_host_log_hex8("uac: b0=", uac_dma_tx[0]);
-        usb_host_log_hex8("uac: b1=", uac_dma_tx[1]);
-        usb_host_log_hex8("uac: b2=", uac_dma_tx[2]);
-        usb_host_log_hex8("uac: b3=", uac_dma_tx[3]);
-        usb_host_log_hex8("uac: b4=", uac_dma_tx[4]);
-        usb_host_log_hex8("uac: b5=", uac_dma_tx[5]);
-        modd_log_int("uac: bytes=", (int32_t)send_bytes);
-        modd_log_int("uac: faddr=", (int32_t)usb_host_sie_rd(SIE_FADDR));
     }
 
     int r = usb_iso_out(USB_AUDIO_HOST_EP, uac_dma_tx, uhost.uac_max_packet,
                 uhost.uac_ep_out, uac_dma_tx, send_bytes);
-    if (r < 0) uac_iso_errors++;
-    else uac_frames_sent++;
-    uac_ring_rd = rd + send_bytes;
+    if (r < 0) {
+        uac_iso_errors++;
+        if (uac_iso_errors <= 5)
+            usb_host_log_hex8("uac: iso txcsr=",
+                              usb_host_sie_rd(SIE_TXCSR1));
+    } else {
+        uac_frames_sent++;
+    }
+    if (avail >= send_bytes)
+        uac_ring_rd = rd + send_bytes;
 }
 
 #endif /* CONFIG_USB_AUDIO_HOST */

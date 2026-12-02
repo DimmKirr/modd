@@ -830,6 +830,7 @@ static void modd_ble_sync(void) {}
 #include "net/ota_http.c"        /* HTTP OTA: download .fwsc to USB disk (CONFIG_OTA_HTTP) */
 #include "usb/net/usbnet.c"      /* USB network link (CONFIG_USB_NET), stubs otherwise */
 #include "usb/net/usbnet_ecm.c" /* CDC-ECM ethernet (CONFIG_USB_NET_ECM), stubs otherwise */
+static int32_t master_iir;
 #include "usb/audio/usb_audio_host.c"  /* USB DAC output (CONFIG_USB_AUDIO_HOST) */
 
 /* --- WiFi module (GPL-3.0 clean-room driver) --- */
@@ -895,8 +896,6 @@ static void wifi_cmd_poll(void);
 #endif /* CONFIG_WIFI_PROBES */
 
 /* --- audio module --- */
-
-static int32_t master_iir;
 
 #ifdef CONFIG_AUDIO
 #ifdef CONFIG_CORE_FELUCCA
@@ -1296,6 +1295,11 @@ static void ui_task(void)
         {
             int32_t a = master_pot_read();
             master_iir += (a - master_iir) >> 3;
+#ifdef CONFIG_USB_AUDIO_HOST
+            if (uac_streaming)
+                song.master_q12 = (1023u * 1023u) >> 8;
+            else
+#endif
             song.master_q12 = (uint32_t)((master_iir * master_iir) >> 8);
         }
 #ifdef CONFIG_FX_HOST
@@ -1733,6 +1737,11 @@ static void fm1_main(void)
         {
             int32_t a = master_pot_read();
             master_iir += (a - master_iir) >> 3;
+#ifdef CONFIG_USB_AUDIO_HOST
+            if (uac_streaming)
+                song.master_q12 = (1023u * 1023u) >> 8;
+            else
+#endif
             song.master_q12 = (uint32_t)((master_iir * master_iir) >> 8);
         }
 #ifdef CONFIG_FX_HOST

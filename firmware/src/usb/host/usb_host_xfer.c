@@ -31,6 +31,10 @@ static int usb_host_csr0_wait(uint32_t want_set, uint32_t want_clr)
             usb_host_sie_wr(SIE_CSR0, 0);
             return -1;
         }
+        if (v & CSR0H_NAKTimeout) {
+            usb_host_sie_wr(SIE_CSR0, 0);
+            return -4;
+        }
         if ((v & want_set) == want_set && !(v & want_clr))
             return (int)v;
         fm1_wdt_feed();
@@ -142,6 +146,7 @@ static int usb_control_msg(uint8_t bmReq, uint8_t bReq, uint16_t wValue,
             usb_host_sie_wr(SIE_CSR0, CSR0H_TxPktRdy);
             r = usb_host_csr0_wait(0, CSR0H_TxPktRdy);
             if (r < 0) goto fail;
+            modd_log_int("usb: ep0 dout ok n=", (int32_t)to_send);
         }
         /* Status IN (zero-length IN after OUT-data or no-data setup) */
         stage = 2;
@@ -219,7 +224,7 @@ static int usb_iso_out(uint8_t host_ep, uint8_t *dma, uint32_t max_packet,
     usb_host_sie_wr(SIE_TXTYPE, (uint32_t)(USB_ISO_FS | target_ep));
     usb_host_sie_wr(SIE_TXINTERVAL, 1);
     usb_host_sie_wr(SIE_TXCSR2, 0x40u);
-    usb_host_sie_wr(SIE_TXCSR1, 0x01u);
+    usb_host_sie_wr(SIE_TXCSR1, 0x41u);
     for (i = 0; i < 200; i++) {
         uint32_t csr = usb_host_sie_rd(SIE_TXCSR1);
         if (!(csr & 0x01u)) return (int)len;
