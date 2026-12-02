@@ -18,11 +18,13 @@
  * Place in the POOL section which has 336 KB. On the emulator,
  * POOL is backed by WASM linear memory and is effectively unlimited. */
 static uint16_t lcd_shadow[LCDFB_W * LCDFB_H] __attribute__((section(".framebuffer")));
+static int lcdfb_frozen;
 
 static void lcdfb_blit(uint32_t x, uint32_t y, uint32_t w, uint32_t h,
                         const uint16_t *px)
 {
     uint32_t row, col;
+    if (lcdfb_frozen) return;
     for (row = 0; row < h && (y + row) < LCDFB_H; row++)
         for (col = 0; col < w && (x + col) < LCDFB_W; col++) {
             uint16_t v = px[row * w + col];
@@ -34,6 +36,7 @@ static void lcdfb_fill(uint32_t x, uint32_t y, uint32_t w, uint32_t h,
                         uint16_t c)
 {
     uint32_t row, col;
+    if (lcdfb_frozen) return;
     for (row = 0; row < h && (y + row) < LCDFB_H; row++)
         for (col = 0; col < w && (x + col) < LCDFB_W; col++)
             lcd_shadow[(y + row) * LCDFB_W + (x + col)] = c;

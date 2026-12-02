@@ -569,15 +569,22 @@ static void api_log(const char *const *a)
 }
 
 #ifdef CONFIG_DEBUG_FRAMEBUFFER
-/* the shadow framebuffer (emulator builds) */
+/* Shadow framebuffer (emulator builds).
+ * Force a full LVGL render so the shadow buffer is up to date, then freeze
+ * it while streaming (rpc_tcp_send yields to the scheduler).  Safe: the
+ * services_task and ui_task are cooperative, never concurrent. */
 static void api_screenshot(const char *const *a)
 {
     (void)a;
+    lv_obj_invalidate(lv_screen_active());
+    lv_refr_now(NULL);
+    lcdfb_frozen = 1;
     api_stream_begin();
     api_stream_str("{\"width\":240,\"height\":240,\"format\":\"rgb565\",\"data\":\"");
     api_stream_b64((const uint8_t *)lcd_shadow, LCDFB_W * LCDFB_H * 2u);
     api_stream_str("\"}");
     api_stream_end();
+    lcdfb_frozen = 0;
 }
 #endif
 
@@ -1300,6 +1307,33 @@ static void api_mem_find(const char *const *a)
 }
 #endif /* CONFIG_RPC_MEM */
 
+#ifdef CONFIG_UI_SHELL_MODD
+static void api_mem_heap(const char *const *a)
+{
+    struct rpc_tx *tx = &rpc_tx_static;
+    lv_mem_monitor_t mon;
+    (void)a;
+    lv_mem_monitor(&mon);
+    rpc_http_json_ok(tx);
+    rpc_tx_key_uint(tx, "total_size",        mon.total_size);
+    rpc_tx_char(tx, ',');
+    rpc_tx_key_uint(tx, "free_size",         mon.free_size);
+    rpc_tx_char(tx, ',');
+    rpc_tx_key_uint(tx, "free_biggest_size", mon.free_biggest_size);
+    rpc_tx_char(tx, ',');
+    rpc_tx_key_uint(tx, "free_cnt",          mon.free_cnt);
+    rpc_tx_char(tx, ',');
+    rpc_tx_key_uint(tx, "used_cnt",          mon.used_cnt);
+    rpc_tx_char(tx, ',');
+    rpc_tx_key_uint(tx, "max_used",          mon.max_used);
+    rpc_tx_char(tx, ',');
+    rpc_tx_key_uint(tx, "used_pct",          mon.used_pct);
+    rpc_tx_char(tx, ',');
+    rpc_tx_key_uint(tx, "frag_pct",          mon.frag_pct);
+    rpc_http_json_end(tx);
+}
+#endif
+
 /* ---------------------------------------------------------- LED test --- */
 
 static void api_led_test(const char *const *a)
@@ -1586,6 +1620,9 @@ static const struct {
 #ifdef CONFIG_RPC_MEM
     { "/api/mem/find/{hex}",                      api_mem_find },
     { "/api/mem/{addr}/{length}",                 api_mem_read },
+#endif
+#ifdef CONFIG_UI_SHELL_MODD
+    { "/api/mem/heap",                            api_mem_heap },
 #endif
     { "/api/led/{id}",                            api_led_test },
     { "/api/led/fill/{to}",                      api_led_fill },
