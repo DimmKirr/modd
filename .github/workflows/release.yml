@@ -30,7 +30,7 @@ jobs:
       contents: write
     steps:
       - name: Download tested firmware bundle
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v5
         with:
           artifact-ids: ${{ needs.verify.outputs.firmware_artifact_id }}
           path: dist
@@ -40,7 +40,7 @@ jobs:
         # Unit-test logs only: the API job (screenshots) does not run for release tags.
         if: ${{ needs.verify.outputs.results_artifact_id != '' }}
         continue-on-error: true
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v5
         with:
           artifact-ids: ${{ needs.verify.outputs.results_artifact_id }}
           path: results
@@ -95,7 +95,7 @@ jobs:
             assets+=(dist/modd_felucca.fwsc)
           fi
           # Include open-toolchain builds when available.
-          for f in dist/modd-open.fwsc dist/modd_emu-open.fwsc; do
+          for f in dist/modd.open.fwsc; do
             [[ -f "$f" ]] && assets+=("$f")
           done
           for screenshot in "${screenshots[@]}"; do

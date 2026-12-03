@@ -21,9 +21,15 @@ on:
       results_artifact_id:
         description: Artifact containing the unit-test results and logs (tests/results/) of the test job
         value: ${{ jobs.test.outputs.results_artifact_id }}
+      api_results_artifact_id:
+        description: Artifact containing the API test results and screenshots (empty when the api job is skipped)
+        value: ${{ jobs.api.outputs.api_results_artifact_id }}
 
 permissions:
   contents: read
+
+env:
+  FM1_EMU_REF: v0.3.0
 
 jobs:
   test:
@@ -37,7 +43,7 @@ jobs:
     outputs:
       results_artifact_id: ${{ steps.results.outputs.artifact-id }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Install project tools
         uses: jdx/mise-action@v4
@@ -64,7 +70,7 @@ jobs:
       - name: Save test results and logs
         id: results
         if: ${{ always() }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: test-results
           path: tests/results/
@@ -98,7 +104,7 @@ jobs:
             upload_firmware: false
           - defconfig: dev_filebrowser
             toolchain: jieli
-            upload_firmware: false
+            upload_firmware: true
           # Open-toolchain confirmation builds (modd_core + modd_core_emu only)
           - defconfig: modd_core
             toolchain: open
@@ -111,7 +117,7 @@ jobs:
     env:
       USE_OPEN_TOOLCHAIN: ${{ matrix.toolchain == 'open' && '1' || '0' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Install project tools
         uses: jdx/mise-action@v4
@@ -142,7 +148,7 @@ jobs:
 
       - name: Upload firmware artifact
         if: ${{ matrix.upload_firmware }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: build-${{ matrix.defconfig }}${{ matrix.artifact_suffix }}
           include-hidden-files: true
@@ -162,7 +168,7 @@ jobs:
     outputs:
       firmware_artifact_id: ${{ steps.firmware.outputs.artifact-id }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Install project tools
         uses: jdx/mise-action@v4
@@ -178,30 +184,30 @@ jobs:
           mise exec -- task --yes vendor:ensure
 
       - name: Download modd firmware
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v5
         with:
           name: build-modd_core
           path: build/modd_core
 
       - name: Download modd_felucca firmware
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v5
         with:
           name: build-modd_felucca
           path: build/modd_felucca
 
       - name: Download modd open-toolchain firmware
         continue-on-error: true
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v5
         with:
           name: build-modd_core-open
           path: build/modd_core-open
 
-      - name: Download modd_core_emu open-toolchain firmware
+      - name: Download dev_filebrowser firmware
         continue-on-error: true
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v5
         with:
-          name: build-modd_core_emu-open
-          path: build/modd_core_emu-open
+          name: build-dev_filebrowser
+          path: build/dev_filebrowser
 
       - name: Package release bundle
         shell: bash
@@ -225,12 +231,13 @@ jobs:
           if [[ -f build/modd_felucca/modd.fwsc ]]; then
             cp build/modd_felucca/modd.fwsc build/release/modd_felucca.fwsc
           fi
-          # Include open-toolchain builds when available (suffixed).
+          # Include open-toolchain build when available (dot-separated suffix).
           if [[ -f build/modd_core-open/modd.fwsc ]]; then
-            cp build/modd_core-open/modd.fwsc build/release/modd-open.fwsc
+            cp build/modd_core-open/modd.fwsc build/release/modd.open.fwsc
           fi
-          if [[ -f build/modd_core_emu-open/modd.fwsc ]]; then
-            cp build/modd_core_emu-open/modd.fwsc build/release/modd_emu-open.fwsc
+          # Include dev_filebrowser when available.
+          if [[ -f build/dev_filebrowser/modd.fwsc ]]; then
+            cp build/dev_filebrowser/modd.fwsc build/release/dev_filebrowser.fwsc
           fi
           # Corresponding source: the tracked files plus the upstream trees vendir fetched
           # (firmware/upstream and firmware/vendor are not committed). Melodee's Casio and
@@ -246,7 +253,7 @@ jobs:
 
       - name: Save tested release bundle
         id: firmware
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: firmware-release
           path: build/release/
@@ -254,15 +261,15 @@ jobs:
           retention-days: 14
 
   api:
-    # The direct-API tests need fm1-live with the port forward and NAT fix.
-    # Set the repository variable FM1_EMU_REF to a tag (e.g. v0.3.0) or commit
-    # of DimmKirr/fm1-emu that has them. The job stays off until it is set.
-    if: ${{ vars.FM1_EMU_REF != '' && !startsWith(github.ref, 'refs/tags/') }}
+    # The direct-API tests need fm1-live. FM1_EMU_REF (workflow env) pins the
+    # fm1-emu tag. The job runs on every push and PR but skips release tags.
+    if: ${{ !startsWith(github.ref, 'refs/tags/') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 75
-    continue-on-error: true
     permissions:
       contents: write
+    outputs:
+      api_results_artifact_id: ${{ steps.api-results.outputs.artifact-id }}
     concurrency:
       group: ci-api-${{ github.ref }}
       cancel-in-progress: false
@@ -270,13 +277,13 @@ jobs:
       DISPLAY: ':99'
       FM1_LIVE: ${{ github.workspace }}/fm1-emu/target/release/fm1-live
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Check out fm1-emu at FM1_EMU_REF
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           repository: DimmKirr/fm1-emu
-          ref: ${{ vars.FM1_EMU_REF }}
+          ref: ${{ env.FM1_EMU_REF }}
           path: fm1-emu
           submodules: true
 
@@ -287,13 +294,13 @@ jobs:
             libxrandr-dev libxi-dev pkg-config xvfb libfribidi0
 
       - name: Cache cargo
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
             fm1-emu/target
-          key: fm1-live-${{ runner.os }}-${{ vars.FM1_EMU_REF }}-${{ hashFiles('fm1-emu/Cargo.lock') }}
+          key: fm1-live-${{ runner.os }}-${{ env.FM1_EMU_REF }}-${{ hashFiles('fm1-emu/Cargo.lock') }}
           restore-keys: fm1-live-${{ runner.os }}-
 
       - name: Build fm1-live
@@ -333,8 +340,9 @@ jobs:
         run: mise exec -- task --yes test:api
 
       - name: Save API test results, screenshots and logs
+        id: api-results
         if: ${{ always() && steps.api.outcome != 'skipped' }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: api-results
           path: tests/results/

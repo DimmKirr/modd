@@ -23,26 +23,31 @@ jobs:
   publish:
     needs: build
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 10
     permissions:
       contents: write
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
       - name: Download tested firmware bundle
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v5
         with:
           artifact-ids: ${{ needs.build.outputs.firmware_artifact_id }}
           path: dist
           merge-multiple: true
 
-      - name: Download test results
-        if: ${{ needs.build.outputs.results_artifact_id != '' }}
+      - name: Download API test results and screenshots
+        if: ${{ needs.build.outputs.api_results_artifact_id != '' }}
         continue-on-error: true
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v5
         with:
-          artifact-ids: ${{ needs.build.outputs.results_artifact_id }}
-          path: results
+          artifact-ids: ${{ needs.build.outputs.api_results_artifact_id }}
+          path: api-results
           merge-multiple: true
 
       - name: Verify release files
@@ -63,19 +68,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          tag=dev
+          tag=v0.0.0
           version="${{ steps.ver.outputs.version }}"
           run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           notes="$RUNNER_TEMP/dev-notes.md"
 
-          # Screenshots come from the API job (ci.yml), published separately as the
-          # ci-screenshot release; the results downloaded here are the unit-test logs, so
-          # this list is normally empty.
-          screenshots=()
-          if [[ -d results ]]; then
-            mapfile -d '' screenshots < <(find results -type f -path '*/screenshots/*.png' -print0 | sort -z)
-          fi
-
+          # --- Release body ---
           {
             echo "# modd $version"
             echo
@@ -84,30 +82,59 @@ jobs:
             echo
           } > "$notes"
 
-          assets=(dist/modd.fwsc dist/modd.config
+          # Changelog: commits since the most recent non-dev release tag.
+          prev=$(git tag -l 'v[0-9]*' --sort=-v:refname | grep -v '^v0\.0\.0$' | head -1)
+          {
+            echo '## Changes'
+            echo
+            if [[ -n "$prev" ]]; then
+              echo "Since [$prev](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/tag/${prev}):"
+              echo
+              git log --oneline "${prev}..HEAD"
+            else
+              echo 'Full history (no prior release):'
+              echo
+              git log --oneline
+            fi
+            echo
+          } >> "$notes"
+
+          # Screenshots from the API test run.
+          screenshots=()
+          if [[ -d api-results ]]; then
+            mapfile -d '' screenshots < <(find api-results -type f -path '*/screenshots/*.png' -print0 | sort -z)
+          fi
+          if (( ${#screenshots[@]} > 0 )); then
+            echo '## Screenshots' >> "$notes"
+            echo >> "$notes"
+          fi
+
+          # --- Assets ---
+          assets=(dist/modd.fwsc
                   dist/modd-source.tar.gz dist/modd-licenses.tar.gz
                   dist/SHA256SUMS)
 
-          # Include the Felucca variant when available.
-          if [[ -f dist/modd_felucca.fwsc ]]; then
-            assets+=(dist/modd_felucca.fwsc)
-          fi
-          # Include open-toolchain builds when available.
-          for f in dist/modd-open.fwsc dist/modd_emu-open.fwsc; do
+          # Optional firmware variants.
+          for f in dist/modd_felucca.fwsc dist/modd.open.fwsc dist/dev_filebrowser.fwsc; do
             [[ -f "$f" ]] && assets+=("$f")
           done
 
+          # Attach screenshots and embed them in the notes.
           idx=0
           for screenshot in "${screenshots[@]}"; do
             idx=$((idx + 1))
-            asset_name="screenshot-${idx}.png"
+            rel="${screenshot#api-results/}"
+            rel="${rel#*/}"
+            module="${rel%%/screenshots/*}"
+            base="$(basename "$screenshot")"
+            asset_name="${module//\//_}--${base}"
             assets+=("$screenshot#$asset_name")
             printf '![%s](%s/%s/releases/download/%s/%s)\n\n' \
               "$asset_name" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$tag" "$asset_name" >> "$notes"
           done
 
+          # --- Publish ---
           if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            # Delete old assets, upload new ones, update notes and title.
             old_assets=$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets -q '.assets[].name')
             for old in $old_assets; do
               gh release delete-asset "$tag" "$old" --repo "$GITHUB_REPOSITORY" --yes 2>/dev/null || true
