@@ -42,11 +42,11 @@ jobs:
           merge-multiple: true
 
       - name: Download API test results and screenshots
-        if: ${{ needs.build.outputs.api_results_artifact_id != '' }}
+        if: ${{ needs.build.outputs.e2e_results_artifact_id != '' }}
         continue-on-error: true
         uses: actions/download-artifact@v5
         with:
-          artifact-ids: ${{ needs.build.outputs.api_results_artifact_id }}
+          artifact-ids: ${{ needs.build.outputs.e2e_results_artifact_id }}
           path: api-results
           merge-multiple: true
 
