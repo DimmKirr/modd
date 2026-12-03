@@ -306,7 +306,7 @@ jobs:
         run: mise exec -- uv sync --locked
 
       - name: Download fm1-emulator
-        run: mise exec -- task fm1-emulator:download:fm1-emu
+        run: mise exec -- task --yes fm1-emulator:download:fm1-emu
 
       - name: Start Xvfb
         run: |
