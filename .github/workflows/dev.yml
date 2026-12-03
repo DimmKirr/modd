@@ -57,26 +57,16 @@ jobs:
           test -s modd.fwsc
           sha256sum -c SHA256SUMS
 
-      - name: Compute version tag
-        id: ver
-        run: |
-          ts=$(date -u +%Y%m%d%H%M%S)
-          short=$(echo "$GITHUB_SHA" | head -c 8)
-          echo "version=dev-${ts}-${short}" >> "$GITHUB_OUTPUT"
-
       - name: Publish dev release
         shell: bash
         run: |
           set -euo pipefail
           tag=v0.0.0
-          version="${{ steps.ver.outputs.version }}"
           run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           notes="$RUNNER_TEMP/dev-notes.md"
 
           # --- Release body ---
           {
-            echo "# modd $version"
-            echo
             echo "Rolling dev build from \`main\` at commit $GITHUB_SHA."
             echo "Tests passed: [workflow run]($run_url)."
             echo
@@ -141,11 +131,11 @@ jobs:
             done
             gh release upload "$tag" "${assets[@]}" --repo "$GITHUB_REPOSITORY"
             gh release edit "$tag" --repo "$GITHUB_REPOSITORY" \
-              --title "modd $version" --notes-file "$notes" \
+              --title "Dev build ($tag)" --notes-file "$notes" \
               --target "$GITHUB_SHA" --prerelease --latest=false
           else
             gh release create "$tag" "${assets[@]}" --repo "$GITHUB_REPOSITORY" \
-              --target "$GITHUB_SHA" --title "modd $version" \
+              --target "$GITHUB_SHA" --title "Dev build ($tag)" \
               --notes-file "$notes" --prerelease --latest=false
           fi
           cat "$notes" >> "$GITHUB_STEP_SUMMARY"
