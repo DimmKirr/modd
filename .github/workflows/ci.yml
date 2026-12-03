@@ -145,6 +145,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: build-${{ matrix.defconfig }}${{ matrix.artifact_suffix }}
+          include-hidden-files: true
           path: |
             build/${{ matrix.defconfig }}${{ matrix.toolchain == 'open' && '-open' || '' }}/*.fwsc
             build/${{ matrix.defconfig }}${{ matrix.toolchain == 'open' && '-open' || '' }}/gen/.config
@@ -206,8 +207,13 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test -s build/modd_core/modd.fwsc
-          test -s build/modd_core/gen/.config
+          echo "::group::Debug: build directory contents"
+          find build/ -maxdepth 3 -type f 2>&1
+          echo "::endgroup::"
+          for f in build/modd_core/modd.fwsc build/modd_core/gen/.config; do
+            if [[ ! -f "$f" ]]; then echo "::error::missing: $f"; exit 1; fi
+            if [[ ! -s "$f" ]]; then echo "::error::empty: $f"; exit 1; fi
+          done
           if grep -qE '^CONFIG_(WIFI_SSID|WIFI_PASSWORD|OPENROUTER_API_KEY)=".+"$' build/modd_core/gen/.config; then
             echo '::error::build/modd_core/gen/.config holds a secret; refusing to ship it.'
             exit 1
