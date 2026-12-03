@@ -546,7 +546,7 @@ MODD_API_DEFCONFIG=modd_felucca_emu uv run pytest tests/boot/api_boot_test.py   
 
 ## CI results
 
-GitHub Actions (`.github/workflows/ci.yml`) has two jobs. Setup in both uses `mise install`
+GitHub Actions (`.github/workflows/_ci.yml`) has two jobs. Setup in both uses `mise install`
 and `uv sync --locked`; `dimmkirr/setup-fm1-toolchain@v1` installs the SDK and compiler.
 
 The `test` job runs on pull requests, pushes to `main` and manual runs. It runs

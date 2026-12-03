@@ -49,7 +49,7 @@ still required, and the build still downloads the JieLi toolchain as a dependenc
   JieLi (the default for hardware defconfigs).
 - The memory report reads the lld map and applies the same free-RAM check. The
   region sizes come from the linker script, because an lld map does not list them.
-- CI and releases use JieLi (`.github/workflows/ci.yml`) and ship JieLi-built
+- CI and releases use JieLi (`.github/workflows/_ci.yml`) and ship JieLi-built
   firmware.
 
 Status on 2026-11-20: a `modd_core_emu` open build boots in fm1-live and passes the

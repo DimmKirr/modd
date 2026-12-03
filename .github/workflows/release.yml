@@ -17,7 +17,7 @@ jobs:
     # Allow the reusable workflow's test job to request its declared permission.
     permissions:
       contents: write
-    uses: ./.github/workflows/ci.yml
+    uses: ./.github/workflows/_ci.yml
     with:
       release_bundle: true
       firmware_version: ${{ github.ref_name }}

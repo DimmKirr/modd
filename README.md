@@ -8,7 +8,7 @@
 
 <p align="center"><strong>Build FM-1 shells and skins and firmware. Test in the emulator.</strong></p>
 
-[![CI](https://img.shields.io/github/actions/workflow/status/dimmkirr/modd/ci.yml?branch=main)](https://github.com/dimmkirr/modd/actions)
+[![CI](https://img.shields.io/github/actions/workflow/status/dimmkirr/modd/dev.yml?branch=main)](https://github.com/dimmkirr/modd/actions)
 [![License](https://img.shields.io/github/license/dimmkirr/modd)](LICENSE)
 
 A modular firmware framework for the M-VAVE FM-1 synthesizer. Bring features

@@ -327,7 +327,7 @@ Code ported from Felucca works one control tick at a time (`CTL`, 32 frames): it
 
 ### CI
 
-GitHub Actions (`.github/workflows/ci.yml`) has two jobs. The `test` job installs the tools
+GitHub Actions (`.github/workflows/_ci.yml`) has two jobs. The `test` job installs the tools
 pinned in `.mise.toml` with `mise install`, syncs `uv.lock`, runs `task test:unit`, installs the
 SDK and compiler with `dimmkirr/setup-fm1-toolchain@v1`, and builds the production `modd_core`
 firmware with `task build` (JieLi compiler, `build/modd_core/modd.fwsc`). Its `tests/results/` is kept
