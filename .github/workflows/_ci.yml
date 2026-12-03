@@ -260,61 +260,12 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  build-emulator:
-    # Build fm1-live once and share the binary with test-e2e legs.
-    if: ${{ !startsWith(github.ref, 'refs/tags/') }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    permissions:
-      contents: read
-    concurrency:
-      group: ci-build-emu-${{ github.ref }}
-      cancel-in-progress: false
-    steps:
-      - name: Check out fm1-emu
-        uses: actions/checkout@v5
-        with:
-          repository: DimmKirr/fm1-emu
-          ref: ${{ env.FM1_EMU_REF }}
-          path: fm1-emu
-          submodules: true
-
-      - name: Install system packages
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq libasound2-dev libx11-dev libxkbcommon-dev libxcursor-dev \
-            libxrandr-dev libxi-dev pkg-config
-
-      - name: Cache cargo
-        uses: actions/cache@v5
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            fm1-emu/target
-          key: fm1-live-${{ runner.os }}-${{ env.FM1_EMU_REF }}-${{ hashFiles('fm1-emu/Cargo.lock') }}
-          restore-keys: fm1-live-${{ runner.os }}-
-
-      - name: Build fm1-live
-        working-directory: fm1-emu
-        run: |
-          command -v cargo || { curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal; echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"; export PATH="$HOME/.cargo/bin:$PATH"; }
-          cargo build --release --locked -p fm1-live
-          target/release/fm1-live --version
-
-      - name: Upload fm1-live
-        uses: actions/upload-artifact@v5
-        with:
-          name: fm1-live
-          path: fm1-emu/target/release/fm1-live
-          retention-days: 14
-
   test-e2e:
     # E2E tests drive pre-built firmware over HTTP in fm1-live.
     # Each matrix leg downloads its firmware from the build job and
-    # the shared fm1-live binary from build-emulator.
+    # the fm1-live binary from the setup-fm1-emulator action.
     if: ${{ !startsWith(github.ref, 'refs/tags/') }}
-    needs: [build, build-emulator]
+    needs: [build]
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:
@@ -335,12 +286,6 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      - name: Download fm1-live
-        uses: actions/download-artifact@v5
-        with:
-          name: fm1-live
-          path: fm1-live
-
       - name: Download firmware (${{ matrix.defconfig }})
         uses: actions/download-artifact@v5
         with:
@@ -350,9 +295,7 @@ jobs:
       - name: Install system packages
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq libasound2-dev libx11-dev libxkbcommon-dev libxcursor-dev \
-            libxrandr-dev libxi-dev xvfb libfribidi0
-          chmod +x fm1-live/fm1-live
+          sudo apt-get install -y -qq xvfb libfribidi0
 
       - name: Install project tools
         uses: jdx/mise-action@v4
@@ -361,6 +304,9 @@ jobs:
 
       - name: Install Python dependencies
         run: mise exec -- uv sync --locked
+
+      - name: Download fm1-emulator
+        run: mise exec -- task fm1-emulator:download:fm1-emu
 
       - name: Start Xvfb
         run: |
@@ -372,7 +318,7 @@ jobs:
         env:
           MODD_API_FWSC: ${{ github.workspace }}/build/${{ matrix.defconfig }}/modd.fwsc
           MODD_API_DEFCONFIG: ${{ matrix.defconfig }}
-          FM1_LIVE: ${{ github.workspace }}/fm1-live/fm1-live
+          FM1_LIVE: ${{ env.HOME }}/.fm1-emulator/bin/fm1-emu
         run: mise exec -- uv run --quiet --group ui-test python -m pytest tests/ --tier api -v
 
       - name: Save E2E test results, screenshots and logs
