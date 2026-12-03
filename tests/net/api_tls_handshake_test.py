@@ -13,113 +13,18 @@ This tests the entire tls.c integration: BearSSL engine buffers under real
 load, the no-verify X.509 key extraction, async handshake state machine,
 record encrypt/decrypt through the firmware's actual code path.
 """
-import json
-import os
 import shutil
-import ssl
 import subprocess
 import sys
 import tempfile
-import threading
 import time
 import unittest
-from http.server import HTTPServer, BaseHTTPRequestHandler
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from api_fixtures import ApiTestCase
-
-
-# ---------------------------------------------------------------------------
-# HTTPS mock server with self-signed cert
-# ---------------------------------------------------------------------------
-
-_INDEX_JSON = json.dumps({
-    'version': 1,
-    'updated': '2026-11-29T10:00:00Z',
-    'builds': [{
-        'id': 'tls-test-1.0',
-        'name': 'TLS Test 1.0',
-        'version': 'v1.0.0',
-        'channel': 'stable',
-        'file': 'builds/dev/test.fwsc',
-        'size': 1024,
-        'sha256': '',
-        'created': '2026-11-29T10:00:00Z',
-    }],
-}).encode()
-
-
-class _Handler(BaseHTTPRequestHandler):
-    """Minimal HTTPS handler: serves index.json for the OTA check."""
-
-    def log_message(self, fmt, *args):
-        pass
-
-    def do_GET(self):
-        path = self.path.split('?')[0]
-        if path == '/index.json':
-            self.send_response(200)
-            self.send_header('Content-Type', 'application/json')
-            self.send_header('Content-Length', str(len(_INDEX_JSON)))
-            self.send_header('Connection', 'close')
-            self.end_headers()
-            self.wfile.write(_INDEX_JSON)
-        else:
-            self.send_response(404)
-            self.send_header('Content-Length', '0')
-            self.send_header('Connection', 'close')
-            self.end_headers()
-
-
-def _generate_self_signed_cert(certfile, keyfile):
-    """Generate a self-signed EC P-256 certificate (matches the ECDHE_ECDSA cipher suite)."""
-    subprocess.run([
-        'openssl', 'req', '-x509', '-newkey', 'ec',
-        '-pkeyopt', 'ec_paramgen_curve:prime256v1',
-        '-keyout', str(keyfile), '-out', str(certfile),
-        '-days', '1', '-nodes',
-        '-subj', '/CN=127.0.0.1',
-        '-addext', 'subjectAltName=IP:127.0.0.1',
-    ], check=True, capture_output=True, timeout=30)
-
-
-class MockHttpsServer:
-    """HTTPS server with self-signed cert for TLS handshake testing."""
-
-    def __init__(self, port=8443):
-        self.port = port
-        self._tmpdir = None
-        self._server = None
-        self._thread = None
-
-    def start(self):
-        self._tmpdir = tempfile.mkdtemp(prefix='tls_test_cert_')
-        certfile = Path(self._tmpdir) / 'cert.pem'
-        keyfile = Path(self._tmpdir) / 'key.pem'
-        _generate_self_signed_cert(certfile, keyfile)
-
-        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-        ctx.minimum_version = ssl.TLSVersion.TLSv1_2
-        ctx.load_cert_chain(certfile=str(certfile), keyfile=str(keyfile))
-
-        self._server = HTTPServer(('0.0.0.0', self.port), _Handler)
-        self._server.socket = ctx.wrap_socket(
-            self._server.socket, server_side=True)
-        self._thread = threading.Thread(
-            target=self._server.serve_forever, daemon=True)
-        self._thread.start()
-
-    def stop(self):
-        if self._server:
-            self._server.shutdown()
-            self._thread.join(timeout=5)
-            self._server = None
-        if self._tmpdir:
-            import shutil
-            shutil.rmtree(self._tmpdir, ignore_errors=True)
-            self._tmpdir = None
+from _https_mock import get_https_server
 
 
 # ---------------------------------------------------------------------------
@@ -149,8 +54,7 @@ class TestTlsHandshake(ApiTestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls._https_server = MockHttpsServer(port=8443)
-        cls._https_server.start()
+        cls._https_server = get_https_server()
 
         cls._disk_dir = Path(tempfile.mkdtemp(prefix='tls_test_disk_'))
         cls._disk_img = cls._disk_dir / 'usb.img'
@@ -162,8 +66,6 @@ class TestTlsHandshake(ApiTestCase):
     @classmethod
     def tearDownClass(cls):
         super().tearDownClass()
-        if cls._https_server:
-            cls._https_server.stop()
         if cls._disk_dir and cls._disk_dir.is_dir():
             shutil.rmtree(cls._disk_dir, ignore_errors=True)
 
