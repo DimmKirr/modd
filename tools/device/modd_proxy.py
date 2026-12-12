@@ -2,8 +2,10 @@
 """Localhost HTTP to SysEx proxy: curl localhost:PORT/api/info drives a USB-connected FM-1."""
 import argparse
 import base64
+import io
 import json
 import os
+import struct
 import sys
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
@@ -24,10 +26,30 @@ def to_int(s):
         raise NotFound(s)
 
 
-def screenshot():
+def screenshot_raw():
     shot = client.t.request("screenshot")
-    return {"width": shot["width"], "height": shot["height"], "format": "rgb565",
-            "data": base64.b64encode(shot["data"]).decode("ascii")}
+    return shot["width"], shot["height"], shot["data"]
+
+
+def rgb565_to_png(w, h, raw):
+    from PIL import Image
+    pixels = bytearray(w * h * 3)
+    for i in range(0, len(raw), 2):
+        v = struct.unpack('<H', raw[i:i + 2])[0]
+        j = (i // 2) * 3
+        pixels[j] = ((v >> 11) & 0x1F) << 3
+        pixels[j + 1] = ((v >> 5) & 0x3F) << 2
+        pixels[j + 2] = (v & 0x1F) << 3
+    img = Image.frombytes('RGB', (w, h), bytes(pixels))
+    buf = io.BytesIO()
+    img.save(buf, format='PNG')
+    return buf.getvalue()
+
+
+def screenshot():
+    w, h, data = screenshot_raw()
+    return {"width": w, "height": h, "format": "rgb565",
+            "data": base64.b64encode(data).decode("ascii")}
 
 
 def route(path):
@@ -43,6 +65,9 @@ def route(path):
         return client.track()
     if p == ["api", "screenshot"]:
         return screenshot()
+    if p == ["api", "screenshot.png"]:
+        w, h, data = screenshot_raw()
+        return ("png", rgb565_to_png(w, h, data))
     if n >= 3 and p[:2] == ["api", "input"]:
         kind = p[2]
         if kind == "button" and n == 6:
@@ -71,9 +96,19 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def send_binary(self, content_type, data):
+        self.send_response(200)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
     def do_GET(self):
         try:
             result = route(self.path)
+            if isinstance(result, tuple) and result[0] == "png":
+                self.send_binary("image/png", result[1])
+                return
             code = 200
         except NotFound:
             result, code = {"error": "not found"}, 404
