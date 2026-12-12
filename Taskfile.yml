@@ -465,6 +465,13 @@ tasks:
         ln -sf "logs/${TS}-debug.log" .scratch/debug/debug.log
         echo "Log saved: .scratch/debug/logs/${TS}-debug.log"
 
+  debug:api:
+    desc: "Start the SysEx→HTTP proxy (USB-MIDI device required)"
+    vars:
+      PORT: '{{.PORT | default "8100"}}'
+    cmds:
+      - uv run --with python-rtmidi python tools/device/modd_proxy.py --port {{.PORT}} {{.CLI_ARGS}}
+
   debug:usb:
     desc: "Dump USB host state, SIE registers, and USB log lines (-- --wait N | --follow [--for N])"
     silent: true

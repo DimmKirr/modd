@@ -137,6 +137,9 @@ static void otg_poll(uint32_t now_ms)
 
     if (otg.mode == OTG_DEVICE) {
         int should_switch;
+#ifdef CONFIG_EMU
+        should_switch = 0;
+#else
 #ifdef CONFIG_SYS_MENU_USB_MODE
         if (sys_settings.usb_mode == 0 && !OTG_HOST_WANTED()) {
             should_switch = 0;
@@ -189,8 +192,8 @@ static void otg_poll(uint32_t now_ms)
                 should_switch = 0;
         }
 #endif
-
-otg_check_switch:
+otg_check_switch: ;
+#endif /* !CONFIG_EMU */
         if (should_switch && (otg.cooldown_until == 0 || now_ms >= otg.cooldown_until)) {
             if (otg.debounce_ms == 0) {
                 otg.debounce_ms = now_ms;

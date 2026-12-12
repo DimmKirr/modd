@@ -586,6 +586,66 @@ static void api_screenshot(const char *const *a)
     api_stream_end();
     lcdfb_frozen = 0;
 }
+#elif defined(CONFIG_UI_SHELL_MODD)
+/* Strip-based screenshot: renders one LVGL strip at a time, streams base64.
+ * No shadow framebuffer needed (~11.5 KB buffer vs 112 KB). */
+
+#define SHOT_STRIP_ROWS  LVT_BUF_ROWS
+#define SHOT_STRIP_BYTES (LVT_W * SHOT_STRIP_ROWS * 2u)
+#define SHOT_NSTRIPS     (LVT_H / SHOT_STRIP_ROWS)
+
+static uint8_t shot_buf[SHOT_STRIP_BYTES] __attribute__((section(".pool"), aligned(4)));
+static int32_t shot_cur_strip = -1;
+static uint32_t shot_target_strip;
+
+static void shot_flush_capture(lv_display_t *d, const lv_area_t *a, uint8_t *px)
+{
+    uint32_t y0 = (uint32_t)a->y1;
+    uint32_t strip_y = shot_target_strip * SHOT_STRIP_ROWS;
+    uint32_t w = (uint32_t)lv_area_get_width(a);
+    uint32_t h = (uint32_t)lv_area_get_height(a);
+    if (y0 >= strip_y && y0 < strip_y + SHOT_STRIP_ROWS) {
+        const uint16_t *src = (const uint16_t *)(const void *)px;
+        uint16_t *dst = (uint16_t *)(void *)shot_buf;
+        uint32_t row_in_strip = y0 - strip_y;
+        uint32_t x0 = (uint32_t)a->x1;
+        uint32_t r, c;
+        for (r = 0; r < h && (row_in_strip + r) < SHOT_STRIP_ROWS; r++)
+            for (c = 0; c < w && (x0 + c) < LVT_W; c++) {
+                uint16_t v = src[r * w + c];
+                dst[(row_in_strip + r) * LVT_W + x0 + c] = (uint16_t)((v >> 8) | (v << 8));
+            }
+    }
+    lvt_flush(d, a, px);
+}
+
+static void shot_render_strip(uint32_t strip)
+{
+    if ((int32_t)strip == shot_cur_strip)
+        return;
+    shot_target_strip = strip;
+    memset(shot_buf, 0, SHOT_STRIP_BYTES);
+    lv_display_set_flush_cb(lvt_disp, shot_flush_capture);
+    lv_obj_invalidate(lv_screen_active());
+    lv_refr_now(NULL);
+    lv_display_set_flush_cb(lvt_disp, lvt_flush);
+    shot_cur_strip = (int32_t)strip;
+}
+
+static void api_screenshot(const char *const *a)
+{
+    uint32_t s;
+    (void)a;
+    api_stream_begin();
+    api_stream_str("{\"width\":240,\"height\":240,\"format\":\"rgb565\",\"data\":\"");
+    for (s = 0; s < SHOT_NSTRIPS; s++) {
+        shot_render_strip(s);
+        api_stream_b64(shot_buf, SHOT_STRIP_BYTES);
+    }
+    api_stream_str("\"}");
+    api_stream_end();
+    shot_cur_strip = -1;
+}
 #endif
 
 #ifdef CONFIG_MIRROR
@@ -1566,7 +1626,7 @@ static const struct {
     { "/modd/{page}",                             api_goto },
     { "/modd/{page}/{sub}",                       api_goto },
     { "/api/log",                                 api_log },
-#ifdef CONFIG_DEBUG_FRAMEBUFFER
+#if defined(CONFIG_DEBUG_FRAMEBUFFER) || defined(CONFIG_UI_SHELL_MODD)
     { "/api/screenshot",                          api_screenshot },
 #endif
 #ifdef CONFIG_MIRROR

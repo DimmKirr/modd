@@ -1026,6 +1026,7 @@ static uint8_t hints_visible;                   /* GLO tap badge overlay (chrome
 #include "rpc/api_ctl.c"
 #include "rpc/rpc_server.c"
 #endif /* CONFIG_RPC */
+#include "debug/debug_dap_rpc.c"
 /* --- LCD mirror over WebSocket (uses rpc_ws.c's ws_send_bin) --- */
 #include "debug/mirror_ws.c"
 

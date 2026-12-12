@@ -19,6 +19,15 @@
 #define DBG_D_USB       0x2Au
 static uint32_t usb_debug_fill(uint8_t *b, uint32_t max);
 #endif
+#define DBG_D_PAGE      0x32u
+#define DBG_D_INPUT     0x33u
+#define DBG_D_PARAM     0x34u
+#define DBG_D_TRACK     0x35u
+#define DBG_D_INFO      0x36u
+#if defined(CONFIG_DEBUG_FRAMEBUFFER) || defined(CONFIG_UI_SHELL_MODD)
+#define DBG_D_LCD_META  0x37u
+#define DBG_D_LCD       0x38u
+#endif
 #define DBG_D_OK    0x00u
 #define DBG_D_BAD   0x0Au
 
@@ -39,14 +48,26 @@ static void wifi_wl0_probe_request(uint32_t mode);
 static uint32_t wifi_sweep_fill(uint8_t *b, uint32_t max, const uint8_t *req, uint32_t len);
 #endif
 
+static int dbg_rpc_dispatch(uint32_t cmd, uint32_t seq,
+                           const uint8_t *dec, uint32_t len);
+
+static uint32_t dbg_strcpy(uint8_t *dst, uint32_t off, uint32_t max, const char *s)
+{
+    while (*s && off < max - 1u)
+        dst[off++] = (uint8_t)*s++;
+    if (off < max)
+        dst[off++] = 0;
+    return off;
+}
+
 static uint8_t dbg_dec[60];               /* decoded incoming payload */
-static uint8_t dbg_out[280];              /* outgoing SysEx frame */
+static uint8_t dbg_out[312];              /* outgoing SysEx frame (up to 257 payload + 4 CRC → ~306 encoded) */
 
 static void dbg_reply(uint32_t cmd, uint32_t seq, const uint8_t *p, uint32_t n)
 {
     uint8_t b[264];
     uint32_t w;
-    if (n > 256u)
+    if (n > 257u)
         return;
     memcpy(b, p, n);
     dbg_wr32(b + n, modd_dbg_crc32(0, p, n));
@@ -178,7 +199,10 @@ static void modd_debug_poll(void)
         return;
     }
 #endif
+
     default:
+        if (dbg_rpc_dispatch(cmd, seq, dbg_dec, len))
+            return;
         r[0] = DBG_D_BAD;
         break;
     }
