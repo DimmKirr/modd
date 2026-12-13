@@ -234,6 +234,7 @@ static void wifi_on_disconnected(void)
 /* wifi_data.c calls this for each received Ethernet frame */
 static void wifi_on_rx(const uint8_t *data, uint32_t len)
 {
+    wifi_sta.last_rx_ms = wifi_sta_now_ms();
     wifi_lwip_input(data, len);
 }
 
@@ -285,6 +286,33 @@ static void wifi_autojoin_poll(void)
 #ifdef CONFIG_DEBUG_WIFI_TX_LOG
     modd_log("wifi: scan to join");
 #endif
+    wifi_scan(0);
+}
+#endif
+
+#if defined(CONFIG_SYS_MENU_HARDWARE) && defined(CONFIG_WIFI) && !defined(CONFIG_WIFI_DEBUG_AUTOSCAN) && !defined(CONFIG_WIFI_AUTOJOIN)
+/* Settings-driven WiFi: on boot (or when WiFi is toggled on), scan once and
+ * join the saved SSID.  If the join fails the station stays idle — no
+ * periodic retry.  The user picks a new AP from the settings page, which
+ * calls wifi_connect() directly.  Periodic background scans keep the BSS
+ * table fresh so the NEARBY list stays populated. */
+static void wifi_settings_poll(void)
+{
+    uint32_t now = wifi_sta_now_ms();
+    if (wifi_sta.state != WIFI_STATE_IDLE)
+        return;
+#ifdef CONFIG_WIFI_IN_SHARED_POOL
+    if (!wifi_active)
+        return;
+#else
+    if (!sys_settings.wifi_on) {
+        wifi_settings_tried = 0;        /* reset so toggling WiFi retries */
+        return;
+    }
+#endif
+    if ((int32_t)(now - wifi_scan_next_ms) < 0)
+        return;
+    wifi_scan_next_ms = now + 15000u;
     wifi_scan(0);
 }
 #endif
@@ -433,6 +461,8 @@ static void wifi_poll(void)
     wifi_autoscan_poll();
 #elif defined(CONFIG_WIFI_AUTOJOIN) && defined(CONFIG_WIFI_SSID)
     wifi_autojoin_poll();
+#elif defined(CONFIG_SYS_MENU_HARDWARE)
+    wifi_settings_poll();
 #endif
 }
 #else
@@ -458,6 +488,8 @@ static void wifi_poll(void)
     wifi_autoscan_poll();
 #elif defined(CONFIG_WIFI_AUTOJOIN) && defined(CONFIG_WIFI_SSID)
     wifi_autojoin_poll();
+#elif defined(CONFIG_SYS_MENU_HARDWARE)
+    wifi_settings_poll();
 #endif
 }
 #endif

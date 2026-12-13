@@ -275,6 +275,9 @@ static void mwifi_on_pass_done(const char *buf, uint8_t confirmed)
 static void mwifi_reconnect(void)
 {
     if (sys_settings.wifi_on && sys_settings.wifi_ssid[0]) {
+#if defined(CONFIG_SYS_MENU_HARDWARE) && !defined(CONFIG_WIFI_AUTOJOIN)
+        wifi_settings_tried = 1;
+#endif
         wifi_disconnect();
         wifi_connect(sys_settings.wifi_ssid, sys_settings.wifi_pass[0] ? sys_settings.wifi_pass : 0);
     }
@@ -386,7 +389,18 @@ static void mwifi_settings_build(void)
         lv_label_set_long_mode(name_lbl, LV_LABEL_LONG_CLIP);
         lv_obj_add_style(name_lbl, &lvt_st_small, 0);
         lv_obj_t *v = lv_label_create(row);
-        lv_label_set_text_static(v, LV_SYMBOL_PLAY);
+        {
+            wifi_state_t ws = wifi_get_state();
+            if (!sys_settings.wifi_ssid[0]) {
+                lv_label_set_text_static(v, LV_SYMBOL_PLAY);
+            } else if (ws == WIFI_STATE_CONNECTED) {
+                lv_label_set_text_static(v, LV_SYMBOL_OK);
+            } else if (ws >= WIFI_STATE_AUTH) {
+                lv_label_set_text_static(v, "...");
+            } else {
+                lv_label_set_text_static(v, LV_SYMBOL_CLOSE);
+            }
+        }
         lv_obj_add_style(v, &lvt_st_small, 0);
         mwifi_rows[r] = row;
         mwifi_vals[r] = v;

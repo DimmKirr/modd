@@ -11,8 +11,13 @@ static void wifi_wpa_init(const uint8_t *pass, uint32_t pass_len,
                           const uint8_t *ssid, uint32_t ssid_len,
                           const uint8_t our_mac[6], const uint8_t ap_mac[6]);
 static void wifi_on_connected(void);
+static void wifi_on_disconnected(void);
 static void wifi_sta_wpa_complete(void);
 static uint8_t wifi_is_active(void);            /* wifi_need.c: setting on and a need held */
+
+#if defined(CONFIG_SYS_MENU_HARDWARE) && !defined(CONFIG_WIFI_AUTOJOIN)
+static uint8_t wifi_settings_tried;    /* 1 after the first join attempt; reset on WiFi toggle */
+#endif
 
 /* ---- scan result storage ---- */
 
@@ -21,6 +26,7 @@ static uint8_t wifi_is_active(void);            /* wifi_need.c: setting on and a
 #define WIFI_STA_DWELL_MS   100   /* per-channel dwell time during scan */
 #define WIFI_STA_TIMEOUT_MS 3000  /* general state timeout */
 #define WIFI_STA_KEEPALIVE_MS 30000
+#define WIFI_STA_LINK_LOSS_MS 15000 /* no RX from AP for this long → link lost */
 
 struct wifi_scan_entry {
     uint8_t bssid[6];
@@ -188,13 +194,22 @@ static void wifi_sta_set_state(wifi_state_t s)
     wifi_sta.state_enter_ms = wifi_sta_now_ms();
     if (s == WIFI_STATE_ASSOC)
         wifi_sta.assoc_sent = 0;
+    if (s == WIFI_STATE_CONNECTED) {
+        wifi_sta.last_rx_ms = wifi_sta.state_enter_ms;
+        wifi_sta.last_keepalive_ms = wifi_sta.state_enter_ms;
+    }
 
     if (s == WIFI_STATE_SCANNING)
         toast_status("Scanning WiFi");
     else if (s >= WIFI_STATE_AUTH && s <= WIFI_STATE_WPA)
         toast_status("Connecting WiFi");
-    else if (s == WIFI_STATE_IDLE && prev >= WIFI_STATE_AUTH)
+    else if (s == WIFI_STATE_IDLE && prev >= WIFI_STATE_AUTH) {
         toast_error("WiFi failed");
+#if defined(CONFIG_SYS_MENU_HARDWARE) && !defined(CONFIG_WIFI_AUTOJOIN)
+        sys_settings.wifi_ssid[0] = '\0';
+        sys_settings_dirty = 1;
+#endif
+    }
 }
 
 static int wifi_sta_timed_out(void)
@@ -579,6 +594,9 @@ static void wifi_sta_rx_mgmt(const uint8_t *frame, uint32_t len, int8_t rssi)
     /* management frames: type field [3:2] == 0 */
     if ((fc & 0x000C) != 0x0000) return;
 
+    if (wifi_sta.state >= WIFI_STATE_AUTH)
+        wifi_sta.last_rx_ms = wifi_sta_now_ms();
+
     /* every management frame addressed to us from the scan on (probe
      * responses, auth/assoc responses, deauth): subtype, sender and the first
      * body bytes (status codes) */
@@ -927,6 +945,14 @@ static void wifi_sta_poll(void)
                         wifi_sta_set_state(WIFI_STATE_IDLE);
                     }
                 } else
+#elif defined(CONFIG_SYS_MENU_HARDWARE)
+                if (sys_settings.wifi_on && sys_settings.wifi_ssid[0] &&
+                    !wifi_settings_tried) {
+                    wifi_settings_tried = 1;
+                    wifi_sta_set_state(WIFI_STATE_IDLE);
+                    wifi_sta_start_connect(sys_settings.wifi_ssid,
+                        sys_settings.wifi_pass[0] ? sys_settings.wifi_pass : 0);
+                } else
 #endif
                 wifi_sta_set_state(WIFI_STATE_IDLE);
             } else {
@@ -969,6 +995,12 @@ static void wifi_sta_poll(void)
         break;
 
     case WIFI_STATE_CONNECTED:
+        if ((now - wifi_sta.last_rx_ms) >= WIFI_STA_LINK_LOSS_MS) {
+            modd_log("wifi: link lost (no rx)");
+            wifi_on_disconnected();
+            wifi_sta_set_state(WIFI_STATE_IDLE);
+            break;
+        }
         if ((now - wifi_sta.last_keepalive_ms) >= WIFI_STA_KEEPALIVE_MS) {
             wifi_sta_send_null_data();
             wifi_sta.last_keepalive_ms = now;
