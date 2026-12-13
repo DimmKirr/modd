@@ -25,9 +25,9 @@ Regenerate: `task docs:themes:ui:screenshots`
 <!-- shell-gallery:start -->
 ## Pages
 
-| Home | Weather | Demo | Files | Disk | Log | WiFi |
-|:----:|:----:|:----:|:----:|:----:|:----:|:----:|
-| ![Home](screenshots/home.png) | ![Weather](screenshots/wx.png) | ![Demo](screenshots/demo.png) | ![Files](screenshots/files.png) | ![Disk](screenshots/disk.png) | ![Log](screenshots/log.png) | ![WiFi](screenshots/settings_net_wifi.png) |
+| Home | Demo | Log |
+|:----:|:----:|:----:|
+| ![Home](screenshots/home.png) | ![Demo](screenshots/demo.png) | ![Log](screenshots/log.png) |
 
 ## Settings
 

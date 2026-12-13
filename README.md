@@ -86,10 +86,6 @@ LCD driver the modd shell draws through.
 <!-- shell-screenshots:start -->
 <p>
   <img src="docs/ui/shells/modd/screenshots/home.png" alt="modd home" width="240">
-  <img src="docs/ui/shells/modd/screenshots/files.png" alt="modd files" width="240">
-  <img src="docs/ui/shells/modd/screenshots/disk.png" alt="modd disk" width="240">
-  <img src="docs/ui/shells/modd/screenshots/settings_net_wifi.png" alt="modd wifi config" width="240">
-  <img src="docs/ui/shells/modd/screenshots/wx.png" alt="modd weather" width="240">
   <img src="docs/ui/shells/modd/screenshots/demo.png" alt="modd demo" width="240">
 </p>
 
