@@ -442,6 +442,7 @@ def capture_theme_playwright(shell: str, build: bool = True) -> Path:
 
         idx = 0
         if steps and steps[0]['view'] == 'VIEW_HOME' and steps[0]['action'] == 'press':
+            _execute_step_pw(panel, page, steps[0])
             page.locator('canvas#panel').screenshot(
                 path=str(out_dir / '00_home_panel.png'))
             _screenshot_lcd_pw(page, str(out_dir / '00_home.png'))
