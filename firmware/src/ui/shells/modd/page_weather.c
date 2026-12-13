@@ -96,7 +96,7 @@ static void lvt_wx_enter(void)
     lv_obj_set_style_pad_row(lvt_wx.sky, 4, 0);
     lv_obj_set_flex_align(lvt_wx.sky, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
     lvt_wx.temp = lv_label_create(lvt_wx.sky);
-    lv_obj_set_style_text_font(lvt_wx.temp, &lv_font_montserrat_20, 0);
+    lv_obj_set_style_text_font(lvt_wx.temp, &modd_font_20, 0);
     lv_label_set_text_static(lvt_wx.temp, "");
     lvt_wx.cond = lv_label_create(lvt_wx.sky);
     lv_label_set_text_static(lvt_wx.cond, "");

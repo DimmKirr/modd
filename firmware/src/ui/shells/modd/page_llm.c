@@ -69,7 +69,7 @@ static void lvt_llm_enter(void)
     lv_obj_set_style_pad_row(panel, 8, 0);
 
     lvt_llm.title_lbl = lv_label_create(panel);
-    lv_obj_set_style_text_font(lvt_llm.title_lbl, &lv_font_montserrat_20, 0);
+    lv_obj_set_style_text_font(lvt_llm.title_lbl, &modd_font_20, 0);
     lv_label_set_text_static(lvt_llm.title_lbl, "");
 
     lvt_llm.body_lbl = lv_label_create(panel);

@@ -43,7 +43,7 @@ static void lvt_arp_enter(void)
 
     lvt_arp.mode = lv_label_create(panel);
     lv_obj_add_style(lvt_arp.mode, &lvt_st_theme, 0);
-    lv_obj_set_style_text_font(lvt_arp.mode, &lv_font_montserrat_20, 0);
+    lv_obj_set_style_text_font(lvt_arp.mode, &modd_font_20, 0);
     lv_obj_set_style_margin_top(lvt_arp.mode, 20, 0);
     lv_label_set_text_static(lvt_arp.mode, "");
 

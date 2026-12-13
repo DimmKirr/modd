@@ -96,7 +96,7 @@ static void kbd_piano_draw(lv_event_t *e)
     lv_draw_label_dsc_t ldsc;
     lv_draw_rect_dsc_init(&rdsc);
     lv_draw_label_dsc_init(&ldsc);
-    ldsc.font = &lv_font_montserrat_10;
+    ldsc.font = &modd_font_10;
     ldsc.text = c;
 
     /* white keys */

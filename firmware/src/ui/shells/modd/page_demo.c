@@ -172,7 +172,7 @@ static void mdemo_build_text(lv_obj_t *p)
     l = lv_label_create(p);
     lv_label_set_text_static(l, "M: ABCDEFGH");
     l = lv_label_create(p);
-    lv_obj_set_style_text_font(l, &lv_font_montserrat_20, 0);
+    lv_obj_set_style_text_font(l, &modd_font_20, 0);
     lv_label_set_text_static(l, "L: 12345");
     row = lvt_box(p, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(row, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);

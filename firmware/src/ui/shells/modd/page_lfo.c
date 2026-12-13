@@ -43,7 +43,7 @@ static void lvt_lfo_enter(void)
 
     lvt_lfo.shape = lv_label_create(panel);
     lv_obj_add_style(lvt_lfo.shape, &lvt_st_theme, 0);
-    lv_obj_set_style_text_font(lvt_lfo.shape, &lv_font_montserrat_20, 0);
+    lv_obj_set_style_text_font(lvt_lfo.shape, &modd_font_20, 0);
     lv_obj_set_style_margin_top(lvt_lfo.shape, 20, 0);
     lv_label_set_text_static(lvt_lfo.shape, "");
 

@@ -51,7 +51,7 @@ static void lvt_scl_enter(void)
 
     lvt_scl.desc = lv_label_create(panel);
     lv_obj_add_style(lvt_scl.desc, &lvt_st_theme, 0);
-    lv_obj_set_style_text_font(lvt_scl.desc, &lv_font_montserrat_20, 0);
+    lv_obj_set_style_text_font(lvt_scl.desc, &modd_font_20, 0);
     lv_obj_set_style_margin_top(lvt_scl.desc, 20, 0);
     lv_label_set_text_static(lvt_scl.desc, "");
 

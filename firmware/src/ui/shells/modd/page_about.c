@@ -44,7 +44,7 @@ static void lvt_about_enter(void)
     lv_obj_set_style_pad_top(panel, 20, 0);
 
     lvt_about.name = lv_label_create(panel);
-    lv_obj_set_style_text_font(lvt_about.name, &lv_font_montserrat_20, 0);
+    lv_obj_set_style_text_font(lvt_about.name, &modd_font_20, 0);
     lv_obj_add_style(lvt_about.name, &lvt_st_theme, 0);
     lv_label_set_text_static(lvt_about.name, "");
 

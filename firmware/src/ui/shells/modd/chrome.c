@@ -79,7 +79,7 @@ static void lvt_styles_init(void)
 {
     lv_style_init(&lvt_st_scr);
     lv_style_set_bg_opa(&lvt_st_scr, LV_OPA_COVER);
-    lv_style_set_text_font(&lvt_st_scr, &lv_font_montserrat_14);
+    lv_style_set_text_font(&lvt_st_scr, &modd_font_14);
 
     lv_style_init(&lvt_st_head);
     lv_style_set_bg_opa(&lvt_st_head, LV_OPA_COVER);
@@ -98,7 +98,7 @@ static void lvt_styles_init(void)
     lv_style_set_radius(&lvt_st_pill, 4);
     lv_style_set_pad_hor(&lvt_st_pill, 6);
     lv_style_set_pad_ver(&lvt_st_pill, 2);
-    lv_style_set_text_font(&lvt_st_pill, &lv_font_montserrat_10);
+    lv_style_set_text_font(&lvt_st_pill, &modd_font_10);
 
     lv_style_init(&lvt_st_pill_hint);
     lv_style_set_border_width(&lvt_st_pill_hint, 1);
@@ -113,7 +113,7 @@ static void lvt_styles_init(void)
     lv_style_set_bg_opa(&lvt_st_row_sel, LV_OPA_COVER);
 
     lv_style_init(&lvt_st_small);
-    lv_style_set_text_font(&lvt_st_small, &lv_font_montserrat_10);
+    lv_style_set_text_font(&lvt_st_small, &modd_font_10);
     lv_style_init(&lvt_st_dim);
     lv_style_init(&lvt_st_mid);
     lv_style_init(&lvt_st_theme);
@@ -276,7 +276,7 @@ static void lvt_card_set(uint32_t k, const char *label, const char *value, const
     lvt_text(lvt_card[k].value, value);
     lvt_text(lvt_card[k].unit, unit);
     {   /* a long value in the small type */
-        const lv_font_t *f = lv_strlen(value ? value : "") > 4u ? &lv_font_montserrat_10 : &lv_font_montserrat_14;
+        const lv_font_t *f = lv_strlen(value ? value : "") > 4u ? &modd_font_10 : &modd_font_14;
         if (lv_obj_get_style_text_font(lvt_card[k].value, 0) != f)
             lv_obj_set_style_text_font(lvt_card[k].value, f, 0);
     }

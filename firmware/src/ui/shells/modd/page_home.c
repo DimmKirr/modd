@@ -104,7 +104,7 @@ static void lvt_home_enter(void)
     lv_obj_set_style_radius(lvt_home.rec, LV_RADIUS_CIRCLE, 0);
     lv_obj_set_style_bg_opa(lvt_home.rec, LV_OPA_COVER, 0);
     lvt_home.bpm = lv_label_create(row);
-    lv_obj_set_style_text_font(lvt_home.bpm, &lv_font_montserrat_20, 0);
+    lv_obj_set_style_text_font(lvt_home.bpm, &modd_font_20, 0);
     lv_label_set_text_static(lvt_home.bpm, "");
     lvt_caption(row, "BPM");
     lvt_rule(panel);
