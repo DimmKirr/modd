@@ -94,6 +94,7 @@ static int dbg_rpc_dispatch(uint32_t cmd, uint32_t seq,
         static uint8_t pb[64];
         uint32_t n = 0, pidx;
         if (len >= 1u && dec[0] != 0) {
+#ifdef CONFIG_RPC
             char page[24], sub[24];
             uint32_t i = 0, pn = 0, sn = 0, idx = 0;
             int rc;
@@ -111,6 +112,12 @@ static int dbg_rpc_dispatch(uint32_t cmd, uint32_t seq,
             pidx = (rc == API_GOTO_OK) ? idx : nav_cur;
             n = dbg_strcpy(pb, n, sizeof pb,
                            pidx < nav_npage ? nav_pages[pidx]->name : "");
+#else
+            pb[n++] = DBG_D_BAD;
+            pidx = nav_cur;
+            n = dbg_strcpy(pb, n, sizeof pb,
+                           nav_npage ? nav_pages[pidx]->name : "");
+#endif
         } else {
             pb[n++] = DBG_D_OK;
             pidx = nav_cur;
@@ -269,7 +276,7 @@ static int dbg_rpc_dispatch(uint32_t cmd, uint32_t seq,
         dbg_reply(cmd, seq, lb, 1u + chunk);
         return 1;
     }
-#elif defined(CONFIG_UI_SHELL_MODD)
+#elif defined(CONFIG_UI_SHELL_MODD) && defined(CONFIG_RPC)
     /* Strip-based screenshot: renders one 24-row LVGL strip at a time
      * into a small static buffer (~11.5 KB). No shadow framebuffer needed.
      * The host reads 256-byte chunks sequentially; when the offset crosses
@@ -523,6 +530,7 @@ static int dbg_rpc_dispatch(uint32_t cmd, uint32_t seq,
     }
 #endif
 
+#ifdef CONFIG_RPC
     /* Chunked JSON: serialize into rpc_tx_static on offset 0, then serve
      * 256-byte chunks.  The buffer is 2 KB (RPC_TX_MAX), big enough for any
      * single page's data.  rpc_tx_static is not concurrently used: the HTTP
@@ -558,6 +566,7 @@ static int dbg_rpc_dispatch(uint32_t cmd, uint32_t seq,
         dbg_reply(cmd, seq, cb, 5u + chunk);
         return 1;
     }
+#endif /* CONFIG_RPC */
 
 #ifdef CONFIG_RPC_INPUT
     case DBG_D_PARAM_PAGE: {
