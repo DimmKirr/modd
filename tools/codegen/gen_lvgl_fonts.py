@@ -61,7 +61,9 @@ def _ensure_fonts():
         if path.exists() and path.stat().st_size > 1000:
             continue
         print(f'gen_lvgl_fonts: downloading {name}...')
-        urllib.request.urlretrieve(info['url'], path)
+        req = urllib.request.Request(info['url'], headers={'User-Agent': 'gen_lvgl_fonts'})
+        with urllib.request.urlopen(req) as resp, open(path, 'wb') as f:
+            f.write(resp.read())
         if not path.exists() or path.stat().st_size < 1000:
             raise SystemExit(f'gen_lvgl_fonts: failed to download {name} from {info["url"]}')
 
