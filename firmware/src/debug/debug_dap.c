@@ -19,6 +19,8 @@
 #define DBG_D_USB       0x2Au
 static uint32_t usb_debug_fill(uint8_t *b, uint32_t max);
 #endif
+#define DBG_D_PAGE_DATA 0x2Bu
+#define DBG_D_PARAM_PAGE 0x2Cu
 #define DBG_D_PAGE      0x32u
 #define DBG_D_INPUT     0x33u
 #define DBG_D_PARAM     0x34u
@@ -27,6 +29,21 @@ static uint32_t usb_debug_fill(uint8_t *b, uint32_t max);
 #if defined(CONFIG_DEBUG_FRAMEBUFFER) || defined(CONFIG_UI_SHELL_MODD)
 #define DBG_D_LCD_META  0x37u
 #define DBG_D_LCD       0x38u
+#endif
+#define DBG_D_PAGES     0x39u
+#define DBG_D_TRACK_EXT 0x3Au
+#ifdef CONFIG_FX_HOST
+#define DBG_D_FX        0x3Bu
+#endif
+#define DBG_D_LED       0x3Cu
+#define DBG_D_PAGE_SET  0x3Du
+#define DBG_D_PARAM_TURN 0x3Eu
+#ifdef CONFIG_DEBUG_LOG_BUF
+#define DBG_D_LOG_TEXT  0x24u
+#endif
+#ifdef CONFIG_LLM
+#define DBG_D_LLM      0x25u
+#define DBG_D_LLM_GEN  0x26u
 #endif
 #define DBG_D_OK    0x00u
 #define DBG_D_BAD   0x0Au

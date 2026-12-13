@@ -611,18 +611,20 @@ has it on).
 ### Architecture
 
 ```
- client (pytest, a script, a WebSocket tool)
+ client (pytest, curl, a script)
        |
-       |  fm1-live: --forward 9222:9222 (inbound TCP NAT)
-       |  real hardware: the WiFi IP address
+       ├── fm1-live: --forward 9222:9222 (inbound TCP NAT)
+       ├── real hardware: WiFi IP address
+       ├── modd_proxy.py: USB-MIDI SysEx → localhost:8100
        |
        v
-  FM-1 firmware (RPC server on port 9222, on lwIP)
+  FM-1 firmware
 ```
 
-The server needs an IP address reachable from the host: on real hardware via
-WiFi, in fm1-live via `--forward 9222:9222`. The WASM build cannot bind TCP
-listeners, so it does not serve this API.
+Three paths to the same API: an emulator with port forwarding, WiFi on
+real hardware, or the SysEx proxy over a USB data cable (see
+[Hardware testing](#hardware-testing-sysex-proxy) below). The WASM build
+cannot bind TCP listeners, so it does not serve this API.
 
 ### Page navigation over the WebSocket
 
@@ -746,6 +748,135 @@ network. The guest sees connections from the gateway IP (`10.0.2.2`).
 Multiple forwards are supported: `--forward 9222:9222 --forward 8080:80`.
 Inbound TCP is native-only (fm1-live); the WASM browser build cannot bind TCP
 listeners.
+
+## Hardware testing (SysEx proxy)
+
+The same REST API that drives the emulator tests can drive real FM-1
+hardware over USB-MIDI SysEx.  `modd_proxy.py` translates every HTTP
+request into a SysEx command, sends it over USB-MIDI, decodes the reply,
+and returns JSON (or PNG for screenshots). No WiFi, no network stack on
+the device — just a USB data cable.
+
+### Architecture
+
+```
+ client (curl, pytest, a browser)
+       |
+       |  HTTP  localhost:8100
+       v
+  modd_proxy.py  (host Mac / Linux)
+       |
+       |  USB-MIDI SysEx  (python-rtmidi)
+       v
+  FM-1 hardware  (debug_dap_rpc.c, CONFIG_DEBUG_DAP)
+```
+
+Both transports serve the same routes; the proxy is a 1:1 mirror of the
+firmware's HTTP API. Code that works against the emulator's
+`localhost:9222` works against the proxy's `localhost:8100` with the same
+paths — the firmware does the same work on both sides.
+
+### Quick start
+
+```sh
+task flash -- --api          # build, flash, start the proxy
+task flash -- --force --api  # force rebuild, flash, start the proxy
+```
+
+Or start the proxy by hand after any flash:
+
+```sh
+python tools/device/modd_proxy.py              # default port 8100
+python tools/device/modd_proxy.py --port 9000  # custom port
+```
+
+Then, from any terminal (or from a Docker container via
+`host.docker.internal:8100`):
+
+```sh
+curl localhost:8100/api/info              # firmware version, uptime, current page
+curl localhost:8100/api/pages             # all 33 registered pages
+curl localhost:8100/modd/menu             # navigate to Settings
+curl localhost:8100/api/screenshot.png    # 240×240 PNG of the LCD
+curl localhost:8100/api/track/0           # track 0 engine and preset
+curl localhost:8100/api/log               # firmware debug log
+curl localhost:8100/api/llm               # LLM state (if CONFIG_LLM)
+```
+
+### Available routes
+
+| Route | What | Notes |
+|-------|------|-------|
+| `GET /api/info` | Version, uptime, current page, engine | Also at `/json/version` |
+| `GET /api/pages` | All registered pages (name, title, view) | Chunked pagination over SysEx |
+| `GET /api/page` | Current page name | |
+| `GET /modd/<page>` | Navigate to page | Case-insensitive; `-`/`_` → space |
+| `GET /modd/<page>/<sub>` | Navigate with sub-page | Settings tabs, palette index |
+| `GET /api/track/sel` | Selected track | |
+| `GET /api/track/<n>` | Track info (engine, preset) | |
+| `GET /api/track/<n>/engine/<e>` | Switch track engine | |
+| `GET /api/input/button/<name>/tap/<ms>` | Button press | Same input API as emulator |
+| `GET /api/input/enc/<name>/<clicks>` | Encoder turn | |
+| `GET /api/input/key/<midi>/tap/<ms>` | Note key press | |
+| `GET /api/input/pot/master/<value>` | Master pot | 0–1023 |
+| `GET /api/param/<idx>` | Read parameter | |
+| `GET /api/param/<idx>/set/<slot>/<value>` | Write parameter | |
+| `GET /api/param/<idx>/turn/<slot>/<steps>` | Turn parameter knob | |
+| `GET /api/page/set/<slot>/<value>` | FX page slot | |
+| `GET /api/fx/slot` | FX state | Requires `CONFIG_FX_HOST` |
+| `GET /api/fx/off` | FX bypass | |
+| `GET /api/fx/on/<type>/<amount>` | FX enable | |
+| `GET /api/fx/unit/<unit>/<type>/<amount>` | FX per-unit | |
+| `GET /api/led/test/<id>` | LED test | |
+| `GET /api/led/fill/<to>` | LED fill | |
+| `GET /api/screenshot` | LCD as RGB565 base64 JSON | 240×240, ~153 KB |
+| `GET /api/screenshot.png` | LCD as PNG | 240×240, ~5–7 KB |
+| `GET /api/log` | Debug log lines | Requires `CONFIG_DEBUG_LOG_BUF` |
+| `GET /api/llm` | LLM state | Requires `CONFIG_LLM` |
+| `GET /api/llm/generate?prompt=...` | Start LLM generation | Requires `CONFIG_LLM` |
+
+Routes not mirrored (emulator-only or not meaningful over SysEx):
+`/api/audio/capture`, `/api/mem/*`, `/api/arena/*`, `/api/usb/regs`,
+`/api/mirror`, `/api/test/ota`, `/openapi.json`.
+
+### Screenshots over SysEx
+
+The proxy captures the LCD in 24-row strips (11.5 KB per strip, ten
+strips for the 240×240 display), reassembles RGB565 data, and converts
+to PNG with Pillow.  A full screenshot takes about 3 seconds over
+USB-MIDI — the SysEx bandwidth is the bottleneck, not the firmware.
+The `/api/screenshot.png` route returns a ready-to-use PNG (5–7 KB);
+`/api/screenshot` returns the raw RGB565 as base64 JSON.
+
+### SysEx protocol details
+
+Commands live in `firmware/src/debug/debug_dap.c` (IDs) and
+`debug_dap_rpc.c` (handlers).  The transport uses the fm1-dock SysEx
+framing (`tools/device/hbdeploy.py`): manufacturer bytes `00 32 45`,
+command byte, sequence byte, 7-bit-encoded payload, `F7`.  Replies
+carry `cmd | 0x40`; the first payload byte is a status (0 = OK, 10 =
+unknown command).
+
+Valid command IDs are 0x01–0x3E.  ID 0x3F is a protocol-level NACK;
+IDs ≥ 0x40 collide with the reply bit and must not be used.
+
+The client SDK is `tools/device/modd_client.py`: `ModdClient` with
+`SysExTransport` (USB-MIDI, used by the proxy) or `HttpTransport`
+(WiFi/emulator).  Both implement the same operations; test code that
+uses `ModdClient` works against either transport.
+
+### Post-flash version check
+
+After a successful flash, `fm1_install.py` queries the firmware version
+over SysEx (D_INFO) and prints it:
+
+```
+done: the FM-1 runs FM-1_900
+version: dev-20261213T074331Z-97f8ea83  uptime: 2993ms
+```
+
+This confirms the flash succeeded and the new firmware is responding to
+SysEx commands.
 
 ## Toolchain and cross-compilation
 

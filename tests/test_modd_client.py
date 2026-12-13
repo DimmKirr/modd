@@ -67,7 +67,7 @@ class MockTransport:
 class TestModdClientMock(unittest.TestCase):
     def setUp(self):
         self.t = MockTransport({
-            "info": {"version": "1.0", "uptime_ms": 1234, "page": "home", "engine": "fm6"},
+            "info": {"firmware": "modd", "version": "1.0", "uptime_ms": 1234, "build_time": 0, "git_sha": "abc", "ip": 0, "page": "home", "engine": "fm6"},
             "page": {"page": "settings"},
             "track": {"track": 0, "engine_id": 2, "preset": 5, "engine": "fm6"},
             "param": {"id": 0, "value": 64, "name": "cutoff"},
@@ -83,9 +83,9 @@ class TestModdClientMock(unittest.TestCase):
 
     def test_page(self):
         self.assertIn("page", self.c.page())
-        self.assertEqual(self.t.calls[-1], ("page", {"name": None}))
+        self.assertEqual(self.t.calls[-1], ("page", {"name": None, "sub": None}))
         self.assertIn("page", self.c.page("settings"))
-        self.assertEqual(self.t.calls[-1], ("page", {"name": "settings"}))
+        self.assertEqual(self.t.calls[-1], ("page", {"name": "settings", "sub": None}))
 
     def test_track(self):
         r = self.c.track()

@@ -12,7 +12,7 @@
  *   HOME     tracks, transport, the selected track's sound, palette
  *   MENU     the settings of the tab showing (NETWORK: the link)
  *   WX       the weather report
- *   In test builds with the modd shell (CONFIG_RPC_INPUT, CONFIG_AUDIO) every page but HOME has
+ *   In builds with the modd shell (CONFIG_UI_SHELL_MODD, CONFIG_AUDIO) every page but HOME has
  *   "track", "engine", "title" and "cards":[{"label","value"} x4], the card labels as drawn
  *   (lvt_card, the one place the cards are set, so the data and the screen agree). A page
  *   with no entry in the table has just those; the pages below add their own state:
@@ -34,10 +34,8 @@ typedef struct {
 
 #ifdef UI_SHELL
 #ifdef CONFIG_UI_SHELL_MODD
-#ifdef CONFIG_RPC_INPUT
 #ifdef CONFIG_AUDIO
 static void api_page_common(struct rpc_tx *tx);    /* below: used by MENU and WX too */
-#endif
 #endif
 #endif
 static void api_fmt_ip(char *buf, uint32_t ip)    /* "a.b.c.d", buf of 16 or more */
@@ -160,13 +158,9 @@ static void api_items_json(struct rpc_tx *tx, uint32_t tab)
 #ifdef CONFIG_SYS_MENU
 static void api_page_settings_json(struct rpc_tx *tx)
 {
-#ifdef CONFIG_UI_SHELL_MODD
-#ifdef CONFIG_RPC_INPUT
-#ifdef CONFIG_AUDIO
+#if defined(CONFIG_UI_SHELL_MODD) && defined(CONFIG_AUDIO)
     api_page_common(tx);
     rpc_tx_char(tx, ',');
-#endif
-#endif
 #endif
     rpc_tx_key_str(tx, "tab", SMTAB_NAME[mset.tab]);
 #ifdef CONFIG_SYS_MENU_NETWORK
@@ -188,13 +182,9 @@ static void api_page_weather_json(struct rpc_tx *tx)
 {
     wx_data_t d;
     wx_read(&d);
-#ifdef CONFIG_UI_SHELL_MODD
-#ifdef CONFIG_RPC_INPUT
-#ifdef CONFIG_AUDIO
+#if defined(CONFIG_UI_SHELL_MODD) && defined(CONFIG_AUDIO)
     api_page_common(tx);
     rpc_tx_char(tx, ',');
-#endif
-#endif
 #endif
     rpc_tx_key_bool(tx, "valid", d.w->valid);
     rpc_tx_char(tx, ',');
@@ -221,10 +211,9 @@ static void api_page_weather_json(struct rpc_tx *tx)
 }
 #endif
 
-/* ── what a page shows (test builds, modd shell) ────────────────── */
+/* ── what a page shows (modd shell, any build with audio) ────────── */
 
 #ifdef CONFIG_UI_SHELL_MODD
-#ifdef CONFIG_RPC_INPUT
 #ifdef CONFIG_AUDIO
 static uint32_t api_page_idx;      /* the page being described */
 
@@ -496,7 +485,6 @@ static void api_page_project_json(struct rpc_tx *tx)
     }
 }
 #endif /* CONFIG_AUDIO */
-#endif /* CONFIG_RPC_INPUT */
 #endif /* CONFIG_UI_SHELL_MODD */
 #endif /* UI_SHELL */
 
@@ -512,7 +500,6 @@ static const api_page_json_entry_t api_page_json_table[] = {
     { "WX",     api_page_weather_json },
 #endif
 #ifdef CONFIG_UI_SHELL_MODD
-#ifdef CONFIG_RPC_INPUT
 #ifdef CONFIG_AUDIO
     { "SEQ",     api_page_seq_json },
     { "STEP",    api_page_step_json },
@@ -527,7 +514,6 @@ static const api_page_json_entry_t api_page_json_table[] = {
     { "PRESETS", api_page_presets_json },
     { "PHRASES", api_page_phrases_json },
     { "PROJECT", api_page_project_json },
-#endif
 #endif
 #endif
 #endif
@@ -595,12 +581,10 @@ static void api_page_fields_json(struct rpc_tx *tx, uint32_t idx)
     rpc_tx_char(tx, ',');
     rpc_tx_key_uint(tx, "index", idx);
 #ifdef CONFIG_UI_SHELL_MODD
-#ifdef CONFIG_RPC_INPUT
 #ifdef CONFIG_AUDIO
     api_page_idx = idx;
     if (!jfn)
         jfn = api_page_generic_json;      /* "track", "engine", "title", "cards" */
-#endif
 #endif
 #endif
     if (jfn) {

@@ -6,7 +6,7 @@
   </picture>
 </p>
 
-<p align="center"><strong>Build FM-1 shells and skins and firmware. Test in the emulator.</strong></p>
+<p align="center"><strong>Build FM-1 shells and skins and firmware. Test in the emulator or on hardware.</strong></p>
 
 [![CI](https://img.shields.io/github/actions/workflow/status/dimmkirr/modd/dev.yml?branch=main)](https://github.com/dimmkirr/modd/actions)
 [![License](https://img.shields.io/github/license/dimmkirr/modd)](LICENSE)
@@ -40,14 +40,18 @@ modules, USB audio, BLE, OTA. No other FM-1 firmware defines a comparable set of
 inter-module contracts. Your shell or engine reads firmware state through
 contracts, never hardware registers.
 
-### Emulator-first development
+### Full UI testability
 
-Build and test firmware without hardware. The native fm1-live emulator runs the
-real binary, and the tests drive it over its HTTP API: pages, panel input, audio
-capture, LCD screenshots and network flows.
+Every page, button, encoder, parameter and LCD pixel is reachable through a
+REST API — in the emulator and on real hardware. The same HTTP routes drive
+both: the emulator exposes them over TCP, the
+[SysEx proxy](docs/TESTING.md#hardware-testing-sysex-proxy) mirrors them
+over a USB data cable.
 
 ```sh
-task test:api    # build, boot in fm1-live, run the API tests
+task test:api              # build, boot in fm1-live, run the API tests
+task flash -- --api        # flash hardware, start the SysEx HTTP proxy
+curl localhost:8100/api/screenshot.png   # 240×240 PNG of the real LCD
 ```
 
 ### Connectivity

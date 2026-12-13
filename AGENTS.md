@@ -278,8 +278,8 @@ The modd shell (`CONFIG_UI_SHELL_MODD`, `firmware/src/ui/shells/modd/`, defconfi
 
 ## Testing
 
-Two test layers (host unit tests and direct-API tests), all via Taskfile. See [docs/TESTING.md](docs/TESTING.md)
-for mise setup, commands, and screenshot locations.
+Three test paths — host unit tests, emulator API tests, and hardware API tests via the SysEx proxy — all via Taskfile. The emulator and hardware paths share the same HTTP routes; the proxy (`tools/device/modd_proxy.py`) mirrors them over USB-MIDI SysEx. See [docs/TESTING.md](docs/TESTING.md)
+for mise setup, commands, screenshot locations, and the [hardware testing](docs/TESTING.md#hardware-testing-sysex-proxy) section for the proxy.
 
 ### Unit tests (host, no hardware)
 
@@ -342,6 +342,19 @@ the `test` job needs only `contents: read`). `release.yml` handles `v[0-9]*` tag
 same workflow, then publishing the tested firmware, `modd.config` (the resolved configuration of
 that build), source, licenses and checksums as a prerelease. Failed verification never publishes
 a versioned release.
+
+### Hardware testing (SysEx proxy)
+
+`tools/device/modd_proxy.py` mirrors the firmware's HTTP REST API over USB-MIDI SysEx, so the same `curl` or `pytest` commands that test the emulator work against a real FM-1 connected by a USB data cable. Start the proxy after a flash with `task flash -- --api`, or by hand with `python tools/device/modd_proxy.py`. It listens on `localhost:8100` by default. See [docs/TESTING.md](docs/TESTING.md#hardware-testing-sysex-proxy) for the full route table and protocol details.
+
+```
+task flash -- --api                          # build, flash, start the proxy
+curl localhost:8100/api/screenshot.png       # 240×240 PNG of the real LCD
+curl localhost:8100/api/pages                # all registered pages
+curl localhost:8100/modd/menu                # navigate to Settings
+```
+
+The SysEx transport (`tools/device/modd_client.py`, `SysExTransport`) and the HTTP transport (`HttpTransport`) implement the same `ModdClient` interface: code using `ModdClient` works against either backend.
 
 ### Screenshot generation
 

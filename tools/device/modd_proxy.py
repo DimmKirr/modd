@@ -7,10 +7,11 @@ import json
 import os
 import struct
 import sys
+import urllib.parse
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "."))
-from modd_client import ModdClient, SysExTransport  # noqa: E402
+from modd_client import ModdClient, SysExTransport, HttpTransport  # noqa: E402
 
 client = None
 
@@ -32,7 +33,7 @@ def screenshot_raw():
 
 
 def rgb565_to_png(w, h, raw):
-    from PIL import Image
+    import zlib
     pixels = bytearray(w * h * 3)
     for i in range(0, len(raw), 2):
         v = struct.unpack('<H', raw[i:i + 2])[0]
@@ -40,10 +41,19 @@ def rgb565_to_png(w, h, raw):
         pixels[j] = ((v >> 11) & 0x1F) << 3
         pixels[j + 1] = ((v >> 5) & 0x3F) << 2
         pixels[j + 2] = (v & 0x1F) << 3
-    img = Image.frombytes('RGB', (w, h), bytes(pixels))
-    buf = io.BytesIO()
-    img.save(buf, format='PNG')
-    return buf.getvalue()
+    # Minimal PNG: no Pillow dependency
+    def _png_chunk(tag, data):
+        c = tag + data
+        return struct.pack('>I', len(data)) + c + struct.pack('>I', zlib.crc32(c) & 0xFFFFFFFF)
+    scanlines = bytearray()
+    stride = w * 3
+    for y in range(h):
+        scanlines.append(0)  # filter: None
+        scanlines.extend(pixels[y * stride:(y + 1) * stride])
+    return (b'\x89PNG\r\n\x1a\n'
+            + _png_chunk(b'IHDR', struct.pack('>IIBBBBB', w, h, 8, 2, 0, 0, 0))
+            + _png_chunk(b'IDAT', zlib.compress(bytes(scanlines)))
+            + _png_chunk(b'IEND', b''))
 
 
 def screenshot():
@@ -53,21 +63,59 @@ def screenshot():
 
 
 def route(path):
-    p = [x for x in path.split("?")[0].split("/") if x]
+    parsed = urllib.parse.urlparse(path)
+    p = [x for x in parsed.path.split("/") if x]
+    qs = urllib.parse.parse_qs(parsed.query)
     n = len(p)
-    if p == ["api", "info"]:
+
+    # --- info ---
+    if p == ["api", "info"] or p == ["json", "version"]:
         return client.info()
+
+    # --- pages index ---
+    if p == ["api", "pages"]:
+        return client.pages()
+
+    # --- page navigation ---
+    # D_PAGE sets dbg_page_target; D_PAGE_DATA reads it.
+    # Always call page() before page_data() so the target is current.
     if p == ["api", "page"]:
-        return client.page()
+        pg = client.page()
+        d = client.page_data()
+        d["modal"] = pg.get("modal", False)
+        return d
     if n == 2 and p[0] == "modd":
-        return client.page(p[1])
+        r = client.page(p[1])
+        d = client.page_data()
+        d["ok"] = r.get("ok", True)
+        return d
+    if n == 3 and p[0] == "modd":
+        r = client.page(p[1], sub=p[2])
+        d = client.page_data()
+        d["ok"] = r.get("ok", True)
+        d["sub"] = p[2]
+        return d
+
+    # --- page set (FX page slot) ---
+    if n == 5 and p[:2] == ["api", "page"] and p[2] == "set":
+        return client.page_set(to_int(p[3]), to_int(p[4]))
+
+    # --- track ---
     if p == ["api", "track", "sel"]:
         return client.track()
+    if n == 3 and p[:2] == ["api", "track"] and p[2] != "sel":
+        return client.track_ext(to_int(p[2]))
+    if n == 5 and p[:2] == ["api", "track"] and p[3] == "engine":
+        return client.track_ext(to_int(p[2]), engine=to_int(p[4]))
+
+    # --- screenshot ---
     if p == ["api", "screenshot"]:
         return screenshot()
     if p == ["api", "screenshot.png"]:
         w, h, data = screenshot_raw()
         return ("png", rgb565_to_png(w, h, data))
+
+    # --- input ---
     if n >= 3 and p[:2] == ["api", "input"]:
         kind = p[2]
         if kind == "button" and n == 6:
@@ -80,10 +128,48 @@ def route(path):
             return client.pot()
         if kind == "pot" and n == 5:
             return client.pot(to_int(p[4]))
+
+    # --- param ---
     if n == 3 and p[:2] == ["api", "param"]:
-        return client.param(to_int(p[2]))
+        return client.param_page(to_int(p[2]))
     if n == 6 and p[:2] == ["api", "param"] and p[3] == "set":
         return client.param(to_int(p[2]), value=int(p[5]))
+    if n == 6 and p[:2] == ["api", "param"] and p[3] == "turn":
+        return client.param_turn(to_int(p[2]), to_int(p[4]), to_int(p[5]))
+
+    # --- fx ---
+    if p == ["api", "fx", "slot"]:
+        return client.fx()
+    if p == ["api", "fx", "off"]:
+        return client.fx(subcmd=1)
+    if n == 5 and p[:2] == ["api", "fx"] and p[2] == "on":
+        return client.fx(subcmd=2, type=to_int(p[3]), amount=to_int(p[4]))
+    if n == 6 and p[:2] == ["api", "fx"] and p[2] == "unit":
+        return client.fx(subcmd=3, unit=to_int(p[3]), type=to_int(p[4]), amount=to_int(p[5]))
+
+    # --- led ---
+    if n == 4 and p[:2] == ["api", "led"] and p[2] == "test":
+        return client.led(subcmd=0, id=to_int(p[3]))
+    if n == 4 and p[:2] == ["api", "led"] and p[2] == "fill":
+        return client.led(subcmd=1, id=to_int(p[3]))
+
+    # --- log ---
+    if p == ["api", "log"]:
+        return client.log_text()
+
+    # --- llm ---
+    if p == ["api", "llm"]:
+        return client.llm()
+    if p == ["api", "llm", "generate"]:
+        prompt = qs.get("prompt", ["hello"])[0]
+        return client.llm_gen(prompt)
+
+    # --- not available over SysEx ---
+    if p == ["api", "audio", "capture"] or (n >= 2 and p[:2] == ["api", "mem"]):
+        return ("unsupported", {"error": "not available over SysEx"})
+    if p == ["openapi.json"]:
+        return ("unsupported", {"error": "not available over SysEx"})
+
     raise NotFound(path)
 
 
@@ -109,9 +195,14 @@ class Handler(BaseHTTPRequestHandler):
             if isinstance(result, tuple) and result[0] == "png":
                 self.send_binary("image/png", result[1])
                 return
-            code = 200
+            if isinstance(result, tuple) and result[0] == "unsupported":
+                result, code = result[1], 501
+            else:
+                code = 200
         except NotFound:
             result, code = {"error": "not found"}, 404
+        except SystemExit as e:
+            result, code = {"error": f"device timeout: {e}"}, 504
         except Exception as e:
             result, code = {"error": f"device error: {e}"}, 502
         self.send_json(code, result)
@@ -125,10 +216,19 @@ def main():
     ap = argparse.ArgumentParser(description="HTTP to SysEx proxy for the modd FM-1")
     ap.add_argument("--port", type=int, default=8100)
     ap.add_argument("--midi-port", default=None)
+    ap.add_argument("--http", default=None, metavar="URL",
+                    help="use HTTP transport to a running emulator instead of SysEx "
+                         "(e.g. --http http://localhost:8080)")
     args = ap.parse_args()
-    client = ModdClient(SysExTransport(port=args.midi_port))
+    if args.http:
+        transport = HttpTransport(args.http)
+        label = f"HTTP→{args.http}"
+    else:
+        transport = SysExTransport(port=args.midi_port)
+        label = "SysEx"
+    client = ModdClient(transport)
     srv = HTTPServer(("127.0.0.1", args.port), Handler)
-    print(f"modd proxy on http://127.0.0.1:{args.port}")
+    print(f"modd proxy on http://127.0.0.1:{args.port} ({label})")
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

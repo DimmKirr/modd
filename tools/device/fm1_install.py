@@ -449,6 +449,13 @@ def run(a, backend, out, ask):
         up.install(dev, image, product, prog, loader)
     finally:
         prog.end()
+    try:
+        from modd_client import ModdClient, SysExTransport
+        client = ModdClient(SysExTransport(port=a.port, timeout=2.0))
+        info = client.info()
+        print(f"version: {info['version']}  uptime: {info['uptime_ms']}ms", file=out)
+    except Exception:
+        pass
     return 0
 
 

@@ -22,6 +22,10 @@ includes:
     dir: '{{.ROOT_DIR}}'
 
 env:
+  # Per-platform venv: macOS and Linux (container) get separate site-packages directories so
+  # native wheels (.so / .dylib) don't conflict.  A value already in the environment wins
+  # (the container sets UV_PROJECT_ENVIRONMENT in .bashrc).
+  UV_PROJECT_ENVIRONMENT: '{{env "UV_PROJECT_ENVIRONMENT" | default (printf ".venv-%s-%s" OS ARCH)}}'
   # The default reaches every command: build.py, the test fixtures and the screenshot generator
   # read USE_OPEN_TOOLCHAIN themselves (1 = open toolchain). A value set in the shell wins.
   USE_OPEN_TOOLCHAIN: '{{.USE_OPEN}}'
@@ -224,6 +228,17 @@ tasks:
     cmds:
       - bash '{{.EMU_SOURCE}}/web/build.sh' '{{.EMU_SOURCE}}/_site'
 
+  api:
+    desc: "Start the SysEx HTTP proxy (auto-restarts on Python changes if watchexec is installed)"
+    cmds:
+      - cmd: |
+          if command -v watchexec >/dev/null 2>&1; then
+            watchexec -r -w tools/device/ -e py -- uv run --quiet --group flash python tools/device/modd_proxy.py {{.CLI_ARGS}}
+          else
+            echo "tip: brew install watchexec for auto-restart on code changes"
+            uv run --quiet --group flash python tools/device/modd_proxy.py {{.CLI_ARGS}}
+          fi
+
   flash:
     desc: "Build if needed, then flash firmware to FM-1 (default: USB-MIDI SysEx)"
     cmds:
@@ -239,7 +254,7 @@ tasks:
           AUTO_APPROVE: '{{.AUTO_APPROVE | default "true"}}'
 
   flash:midi:
-    desc: Flash firmware to FM-1 over USB-MIDI SysEx
+    desc: Flash firmware to FM-1 over USB-MIDI SysEx (--api starts the SysEx HTTP proxy after)
     silent: true
     deps:
       - task: build
@@ -248,6 +263,8 @@ tasks:
       FIRMWARE: '{{.FIRMWARE | default (printf "%s/modd.fwsc" .BUILD_DIR)}}'
       DEBUG: '{{.DEBUG | default "true"}}'
       AUTO_APPROVE: '{{.AUTO_APPROVE | default "true"}}'
+      START_API: '{{if contains "--api" .CLI_ARGS}}true{{else}}false{{end}}'
+      INSTALL_ARGS: '{{replace "--api" "" .CLI_ARGS | trim}}'
     preconditions:
       - sh: test -f {{.FIRMWARE}}
         msg: "{{.FIRMWARE}} not found."
@@ -258,7 +275,10 @@ tasks:
           test -f {{.BUILD_DIR}}/modd.version && echo "version: $(cat {{.BUILD_DIR}}/modd.version)" || true
       - task: build:size-check
         vars: { CLI_ARGS: '' }   # flash's -- args are fm1_install.py's
-      - uv run --quiet --group flash python tools/device/fm1_install.py {{.FIRMWARE}} --force {{if eq .AUTO_APPROVE "true"}}--yes {{end}}{{.CLI_ARGS}}
+      - uv run --quiet --group flash python tools/device/fm1_install.py {{.FIRMWARE}} --force {{if eq .AUTO_APPROVE "true"}}--yes {{end}}{{.INSTALL_ARGS}}
+      - task: api
+        vars: { CLI_ARGS: '' }
+        if: '{{eq .START_API "true"}}'
 
   build:size-check:
     desc: "Show memory use from the last build: regions, budgets, stacks, largest objects (DEFCONFIG=name, -- -n N)"
@@ -464,13 +484,6 @@ tasks:
         } | tee "$LOG"
         ln -sf "logs/${TS}-debug.log" .scratch/debug/debug.log
         echo "Log saved: .scratch/debug/logs/${TS}-debug.log"
-
-  debug:api:
-    desc: "Start the SysEx→HTTP proxy (USB-MIDI device required)"
-    vars:
-      PORT: '{{.PORT | default "8100"}}'
-    cmds:
-      - uv run --with python-rtmidi python tools/device/modd_proxy.py --port {{.PORT}} {{.CLI_ARGS}}
 
   debug:usb:
     desc: "Dump USB host state, SIE registers, and USB log lines (-- --wait N | --follow [--for N])"
