@@ -363,13 +363,16 @@ jobs:
             echo
           } > "$notes"
 
+          staging="$RUNNER_TEMP/ci-screenshots"
+          mkdir -p "$staging"
           assets=()
           for screenshot in "${screenshots[@]}"; do
             shell="${screenshot#docs/ui/shells/}"
             shell="${shell%%/screenshots/*}"
             base="$(basename "$screenshot")"
             asset_name="${shell}--${base}"
-            assets+=("$screenshot#$asset_name")
+            cp "$screenshot" "$staging/$asset_name"
+            assets+=("$staging/$asset_name")
             {
               echo "![${asset_name}]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$tag/$asset_name)"
               echo
