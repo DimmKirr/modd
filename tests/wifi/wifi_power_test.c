@@ -59,6 +59,7 @@ static struct {
     wifi_state_t state;
     uint8_t our_mac[6];
     struct { uint8_t bssid[6]; } results[4];
+    uint32_t last_rx_ms;
 } wifi_sta;
 static int ap_known;                            /* wifi_sta_find_ap() finds the AP */
 static uint32_t now_ms;

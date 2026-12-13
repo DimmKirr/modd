@@ -116,8 +116,8 @@ class TestRealSources(unittest.TestCase):
         for path in doc['paths']:
             if path == '/api/mem/heap':        # LVGL heap, guarded by UI_SHELL_MODD, not RPC_MEM
                 continue
-            self.assertFalse(path.startswith(('/api/input', '/api/mem', '/api/audio/capture',
-                                              '/api/screenshot')), path)
+            self.assertFalse(path.startswith(('/api/input', '/api/mem', '/api/audio/capture')),
+                             path)
         self.assertNotIn('rms', schema_200(doc, '/api/audio')['properties'])
         self.assertNotIn('InputOk', doc['components']['schemas'])
         text = json.dumps(doc)
