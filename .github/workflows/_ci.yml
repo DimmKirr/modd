@@ -334,7 +334,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
-      - name: Publish CI screenshots and summary
+      - name: Publish UI screenshots to the ci-screenshots release
         if: >-
           always() && !cancelled() &&
           (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
@@ -346,34 +346,29 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if [[ ! -d tests/results ]]; then
-            echo 'No E2E test results were captured.' >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          mapfile -d '' screenshots < <(find tests/results -type f -path '*/screenshots/*.png' -print0 | sort -z)
+          mapfile -d '' screenshots < <(find docs/ui/shells -type f -name '*.png' -print0 | sort -z)
           if (( ${#screenshots[@]} == 0 )); then
-            echo 'No E2E screenshots were captured; see the e2e-results artifact.' >> "$GITHUB_STEP_SUMMARY"
+            echo 'No UI screenshots found in docs/ui/shells/.' >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
 
-          tag=ci-screenshot
+          tag=ci-screenshots
           run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           notes="$RUNNER_TEMP/ci-screenshot.md"
           {
-            echo '# CI screenshots'
+            echo '# UI screenshots'
             echo
             echo "Latest main run: [$GITHUB_RUN_ID]($run_url). E2E test outcome: **$TEST_RESULT**."
-            echo "Commit: $GITHUB_SHA. Logs and JSON results are in the run's e2e-results artifact."
+            echo "Commit: $GITHUB_SHA."
             echo
           } > "$notes"
 
           assets=()
           for screenshot in "${screenshots[@]}"; do
-            rel="${screenshot#tests/results/}"
-            rel="${rel#*/}"
-            module="${rel%%/screenshots/*}"
+            shell="${screenshot#docs/ui/shells/}"
+            shell="${shell%%/screenshots/*}"
             base="$(basename "$screenshot")"
-            asset_name="${module//\//_}--${base}"
+            asset_name="${shell}--${base}"
             assets+=("$screenshot#$asset_name")
             {
               echo "![${asset_name}]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$tag/$asset_name)"
