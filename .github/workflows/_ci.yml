@@ -128,7 +128,9 @@ jobs:
         run: mise exec -- uv sync --locked
 
       - name: Install FriBiDi for font generation
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq libfribidi0
+        run: |
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list
+          sudo apt-get update -qq && sudo apt-get install -y -qq libfribidi0
 
       - name: Fetch vendored upstream trees pinned in vendir.lock.yml
         run: |
@@ -294,6 +296,7 @@ jobs:
 
       - name: Install system packages
         run: |
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list
           sudo apt-get update -qq
           sudo apt-get install -y -qq xvfb libfribidi0
 
