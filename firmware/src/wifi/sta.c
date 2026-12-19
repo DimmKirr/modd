@@ -206,8 +206,13 @@ static void wifi_sta_set_state(wifi_state_t s)
     else if (s == WIFI_STATE_IDLE && prev >= WIFI_STATE_AUTH) {
         toast_error("WiFi failed");
 #if defined(CONFIG_SYS_MENU_HARDWARE) && !defined(CONFIG_WIFI_AUTOJOIN)
-        sys_settings.wifi_ssid[0] = '\0';
-        sys_settings_dirty = 1;
+        /* Erase SSID only on the first attempt (user-initiated from Settings
+         * keyboard).  Auto-reconnects after a link loss set wifi_settings_tried
+         * to 1 before calling start_connect — don't erase on those. */
+        if (!wifi_settings_tried) {
+            sys_settings.wifi_ssid[0] = '\0';
+            sys_settings_dirty = 1;
+        }
 #endif
     }
 }

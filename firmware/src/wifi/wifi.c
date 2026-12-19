@@ -229,6 +229,9 @@ static void wifi_on_disconnected(void)
     modd_log("wifi: disconnected");
     toast_error("WiFi disconnected");
     wifi_lwip_stop_dhcp();
+#if defined(CONFIG_SYS_MENU_HARDWARE) && !defined(CONFIG_WIFI_AUTOJOIN)
+    wifi_settings_tried = 0;
+#endif
 }
 
 /* wifi_data.c calls this for each received Ethernet frame */
