@@ -19,13 +19,13 @@ static void lvt_automation_show(void)
     uint8_t lv = auto_locks[t][auto_step][auto_pidx];
     int locked = (lv != 0xFF);
 
-    lv_snprintf(sb, sizeof sb, "%u", (unsigned)(auto_step + 1));
+    cv_snprintf(sb, sizeof sb, "%u", (unsigned)(auto_step + 1));
     lvt_card_set(0, "STEP", sb, "", lvt_pal.primary, (int32_t)auto_step * 1000 / 63);
 
     lvt_card_set(1, "PARAM", auto_pnames[auto_pidx], "", lvt_pal.primary, -1);
 
     if (locked) {
-        lv_snprintf(vb, sizeof vb, "%u", (unsigned)lv);
+        cv_snprintf(vb, sizeof vb, "%u", (unsigned)lv);
         lvt_card_set(2, "VALUE", vb, "", lvt_pal.primary, lv * 1000 / 127);
     } else {
         lvt_card_set(2, "VALUE", "--", "", lvt_pal.dim, -1);
@@ -34,12 +34,15 @@ static void lvt_automation_show(void)
     lvt_card_set(3, "LOCK", locked ? "ON" : "OFF", "", locked ? lvt_pal.primary : lvt_pal.dim, -1);
 }
 
+static void lvt_automation_draw(void)
+{
+    lvt_cards_draw();
+    lvt_body_fill(LVT_BODY_Y + LVT_CARDS_H, LVT_BODY_H - LVT_CARDS_H);
+}
+
 static void lvt_automation_enter(void)
 {
-    lv_obj_t *body = lvt_page_begin();
-    lvt_cards(body);
     lvt_footer("", "AUTOMATION", "");
-    lvt_automation_show();
 }
 
 static int auto_step_action(int32_t clicks)
@@ -105,6 +108,7 @@ static const ctl_slot_t AUTOMATION_CONTROLS[] = {
 static const modd_page_t PAGE_AUTOMATION = {
     .name = "AUTO", .title = "Automation", .view = VIEW_SEQ, .flags = 0,
     .enter = lvt_automation_enter, .status = lvt_automation_show,
+    .draw = lvt_automation_draw,
     .controls = AUTOMATION_CONTROLS, .ncontrols = 4,
     .help_text = "K1  Step\nK2  Param\nK3  Value\nK4  Lock on/off",
 };

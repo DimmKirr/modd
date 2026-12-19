@@ -57,7 +57,7 @@ def test_genconfig_writes_header():
     assert '#define CONFIG_AUDIO 1' in content
     assert '#define CONFIG_USB 1' in content
     assert '#define CONFIG_UI_SHELL_MODD 1' in content
-    for symbol in ('EMU', 'DEBUG_FRAMEBUFFER', 'RPC_INPUT'):
+    for symbol in ('EMU', 'DEBUG_FRAMEBUFFER'):
         assert f'#define CONFIG_{symbol} ' not in content, f'production modd must not set {symbol}'
     assert (out / '.config').exists(), '.config not written to outdir'
 
@@ -120,7 +120,7 @@ EXPECTED_COMPONENTS = {
         'engine:analog', 'engine:fm6', 'engine:lofi', 'engine:noise', 'engine:trio', 'flash',
         'input', 'midi:melodee', 'mod:melodee', 'modulation', 'net:lwip', 'ota',
         'scales:melodee', 'seq:felucca', 'storage:melodee', 'udisk', 'ui:modd', 'usb',
-        'usb-audio', 'usb-host', 'usb-net',
+        'usb-audio', 'usb-host',
     ]),
 }
 

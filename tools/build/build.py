@@ -339,7 +339,7 @@ class _DockerRunner:
             f'/opt/jieli/{tool_path}', *mapped,
         ]
         # x86-64 clang under Docker Desktop's amd64 emulation on Apple silicon segfaults now and
-        # then on input that compiles fine natively (2026-11-20: an LVGL file that preprocesses
+        # then on input that compiles fine natively (2026-11-20: a file that preprocesses
         # to nothing). The driver then exits 254 (frontend crash) or the process dies on SIGSEGV
         # (139); run it again, up to DOCKER_RETRIES times, before failing the build.
         for attempt in range(DOCKER_RETRIES + 1):
@@ -653,106 +653,6 @@ def build_bearssl():
     return lib
 
 
-LVGL = FW / 'vendor' / 'lvgl'
-LVGL_CONF = FW / 'src' / 'ui' / 'shells' / 'modd'   # lv_conf.h, project-owned
-
-
-def lvgl_flags():
-    """What every translation unit that includes LVGL needs: where lv_conf.h is and LVGL's
-    public headers (`#include <lvgl/lvgl.h>`, the layout LVGL's manual recommends)."""
-    return ['-DLV_CONF_INCLUDE_SIMPLE', f'-I{LVGL_CONF}', f'-I{LVGL / "include"}']
-
-
-def lvgl_cache_key(cflags, conf_bytes, version_bytes, root, toolchain_root):
-    """Key of the kept LVGL objects. The repo and the toolchain are replaced by placeholders so
-    that building one tree from two hosts (macOS and a Linux container mount it at different
-    paths) does not invalidate the objects."""
-    flags = '\0'.join(cflags)
-    # Longer root first: the toolchain may live under the repo root.
-    for real, name in sorted([(str(r), n) for r, n in ((root, '<root>'), (toolchain_root, '<toolchain>'))
-                              if r], key=lambda p: -len(p[0])):
-        flags = flags.replace(real, name)
-    return hashlib.sha256(flags.encode() + conf_bytes + version_bytes).hexdigest()
-
-
-def build_lvgl(extra_srcs=None):
-    """Compile firmware/vendor/lvgl/src into OUT/lvgl/liblvgl.a and return the archive.
-
-    LVGL cannot join the unity build: its files are written to be compiled one by one and
-    reuse static names. Objects are kept between builds; a change of flags, of lv_conf.h or
-    of the vendored version rebuilds them all. The linker takes only the members modd.o
-    refers to, and --gc-sections drops the unused functions inside them.
-
-    extra_srcs: additional .c files to compile into the archive (e.g. generated fonts)."""
-    if not (LVGL / 'src').is_dir():
-        raise SystemExit(f"{LVGL.relative_to(ROOT)} not found. Run 'task vendor:ensure'.")
-    out = OUT / 'lvgl'
-    out.mkdir(parents=True, exist_ok=True)
-    cflags = ['-mcpu=r3', '-mfprev1', '-ffp-contract=off', '-Os',
-              '-ffunction-sections', '-fdata-sections', '-fno-builtin',
-              '-w',                      # vendored code: its warnings are upstream's
-              *([] if OPEN else ['-isystem', str(toolchain_path() / 'pi32v2' / 'include')]),  # libc headers only
-              *lvgl_flags()]
-    version = (LVGL / 'lv_version.h').read_bytes()
-    key = lvgl_cache_key(cflags, (LVGL_CONF / 'lv_conf.h').read_bytes(), version, ROOT,
-                         None if OPEN else toolchain_path())
-    stamp = out / 'flags.sha256'
-    fresh = stamp.exists() and stamp.read_text() == key
-    if not fresh:
-        for stale in out.glob('*.o'):
-            stale.unlink()
-        # Stamp now, not after the last file: an object exists only once it compiled with these
-        # flags, so a build that fails part way keeps its objects and the next run goes on from there.
-        stamp.write_text(key)
-    _LVGL_GATED = {'drivers', 'draw', 'stdlib', 'libs'}
-    _LVGL_ALLOW_SUB = {
-        'draw': {'sw', 'convert'},
-        'stdlib': {'builtin', 'clib'},
-        'libs': {'bin_decoder', 'bmp', 'lodepng', 'lz4', 'rle', 'barcode', 'qrcode', 'fsdrv', 'tjpgd'},
-        'drivers': {'display'},
-    }
-
-    def _lvgl_ok(src):
-        parts = src.relative_to(LVGL / 'src').parts
-        if len(parts) < 2:
-            return True
-        top = parts[0]
-        if top not in _LVGL_GATED:
-            return True
-        if len(parts) == 2:
-            return True
-        return parts[1] in _LVGL_ALLOW_SUB.get(top, set())
-
-    srcs = sorted(s for s in (LVGL / 'src').rglob('*.c') if _lvgl_ok(s))
-    if extra_srcs:
-        srcs += list(extra_srcs)
-    todo = []
-    objs = []
-    for src in srcs:
-        if src.is_relative_to(LVGL / 'src'):
-            obj = out / ('_'.join(src.relative_to(LVGL / 'src').with_suffix('').parts) + '.o')
-        else:
-            obj = out / (src.stem + '.o')
-        objs.append(obj)
-        if not obj.exists() or obj.stat().st_mtime < src.stat().st_mtime:
-            todo.append((src, obj))
-    lib = out / 'liblvgl.a'
-    if todo:
-        jobs = int(os.environ.get('MODD_JOBS', min(4, os.cpu_count() or 2)))
-        print(f'build: lvgl: compiling {len(todo)} of {len(srcs)} files ({jobs} jobs)...')
-
-        def compile_one(pair):
-            tc('cc', *cflags, '-c', pair[0], '-o', pair[1])
-
-        with ThreadPoolExecutor(jobs) as pool:
-            list(pool.map(compile_one, todo))
-    if todo or not lib.exists():
-        lib.unlink(missing_ok=True)
-        tc('pi32v2/bin/ar', 'rcs', lib, *objs)
-    print(f'build: lvgl: {lib.relative_to(ROOT)} ({len(objs)} objects)')
-    return lib
-
-
 def linker_script(enabled):
     """The memory map for a set of CONFIG_* names: app_dock.ld keeps fm1-dock's module
     region (0x01C30000, 272 KiB) free. Kconfig forbids DOCK with WiFi."""
@@ -814,11 +714,11 @@ def build(dry_run=False):
         if not pal.exists():
             subprocess.run([sys.executable, str(ROOT / 'tools' / 'codegen' / 'gen_modd_palettes.py'),
                             str(pal)], check=True, cwd=str(ROOT))
-        # subset LVGL Montserrat fonts: only the codepoints the firmware renders
-        font_marker = modd_gen / 'modd_font_14.c'
+        # canvas font headers: 4-bit alpha bitmaps for the strip renderer
+        font_marker = modd_gen / 'cv_font_14.h'
         if not font_marker.exists():
-            subprocess.run([sys.executable, str(ROOT / 'tools' / 'codegen' / 'gen_lvgl_fonts.py'),
-                            str(modd_gen)], check=True, cwd=str(ROOT))
+            subprocess.run([sys.executable, str(ROOT / 'tools' / 'codegen' / 'gen_canvas_fonts.py'),
+                            '--batch', str(modd_gen)], check=True, cwd=str(ROOT))
         flags.insert(0, f'-I{modd_gen}')
     if 'ENGINES' in enabled:
         gen_engine_tables()
@@ -861,9 +761,6 @@ def build(dry_run=False):
 
     if 'DUAL_CORE' in enabled:
         flags.append('-DMODD_DUAL_CORE=1')
-    if 'UI_SHELL_MODD' in enabled:
-        flags += lvgl_flags()
-
     version = _firmware_version()
     flags.append(f'-DCONFIG_FIRMWARE_VERSION="{version}"')
     print(f'build: version {version}')
@@ -914,8 +811,6 @@ def build(dry_run=False):
         for name, path in asm_srcs:
             print(f'  [asm] {path.relative_to(ROOT)}')
         print(f'  [cc]  {c_src.relative_to(ROOT)}')
-        if 'UI_SHELL_MODD' in enabled:
-            print(f'  [lib] {LVGL.relative_to(ROOT)}/src/**/*.c -> liblvgl.a')
         print(f'Flags: {" ".join(flags)}')
         print(f'Then build firmware/init, firmware/boot and package {OUT.relative_to(ROOT)}/modd.fwsc')
         return
@@ -947,9 +842,6 @@ def build(dry_run=False):
 
     objs = [str(OUT / (Path(name).stem + '.o')) for name, _ in asm_srcs]
     objs.append(str(OUT / 'modd.o'))
-    if 'UI_SHELL_MODD' in enabled:
-        font_srcs = sorted((GEN / 'modd').glob('modd_font_*.c'))
-        objs.append(str(build_lvgl(extra_srcs=font_srcs or None)))
     if 'TLS' in enabled:
         objs.append(str(build_bearssl()))
 

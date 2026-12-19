@@ -11,9 +11,7 @@ static const char *const ARP_MODE_NAMES[] = {
 };
 #define ARP_MODE_COUNT 6
 
-static struct {
-    lv_obj_t *mode;
-} lvt_arp;
+static char lvt_arp_mode[16];
 
 static void lvt_arp_show(void)
 {
@@ -22,31 +20,39 @@ static void lvt_arp_show(void)
     uint32_t mi;
     arp_read(&d);
 
-    lv_snprintf(b, sizeof b, "%d", (int)d.mode);
+    cv_snprintf(b, sizeof b, "%d", (int)d.mode);
     lvt_card_set(0, "MODE", b, "", lvt_pal.primary, -1);
-    lv_snprintf(b, sizeof b, "%d", (int)d.tempo);
+    cv_snprintf(b, sizeof b, "%d", (int)d.tempo);
     lvt_card_set(1, "TEMPO", b, "", lvt_pal.primary, d.tempo * 10);
-    lv_snprintf(b, sizeof b, "%d", (int)d.range);
+    cv_snprintf(b, sizeof b, "%d", (int)d.range);
     lvt_card_set(2, "RANGE", b, "oct", lvt_pal.primary, -1);
-    lv_snprintf(b, sizeof b, "%d", (int)d.gate);
+    cv_snprintf(b, sizeof b, "%d", (int)d.gate);
     lvt_card_set(3, "GATE", b, "%", lvt_pal.primary, d.gate * 10);
 
     mi = (uint32_t)d.mode < ARP_MODE_COUNT ? (uint32_t)d.mode : 0;
-    lvt_text(lvt_arp.mode, ARP_MODE_NAMES[mi]);
+    cv_snprintf(lvt_arp_mode, sizeof lvt_arp_mode, "%s", ARP_MODE_NAMES[mi]);
+}
+
+static void lvt_arp_strip(int32_t y0)
+{
+    cv_text_draw(8, (int32_t)(LVT_BODY_Y + LVT_CARDS_H) + 20 - y0, &cv_font_20,
+                 lvt_pal.primary, lvt_pal.bg, lvt_arp_mode);
+}
+
+static void lvt_arp_draw(void)
+{
+    uint32_t y;
+    lvt_cards_draw();
+    for (y = LVT_BODY_Y + LVT_CARDS_H; y < LVT_FOOT_Y; y += CV_STRIP_H) {
+        cv_begin(CV_W, CV_STRIP_H, lvt_pal.bg);
+        lvt_arp_strip((int32_t)y);
+        cv_blit(0, y);
+        cv_swap_buf();
+    }
 }
 
 static void lvt_arp_enter(void)
 {
-    lv_obj_t *body = lvt_page_begin(), *panel;
-    lvt_cards(body);
-    panel = lvt_panel(body);
-
-    lvt_arp.mode = lv_label_create(panel);
-    lv_obj_add_style(lvt_arp.mode, &lvt_st_theme, 0);
-    lv_obj_set_style_text_font(lvt_arp.mode, &modd_font_20, 0);
-    lv_obj_set_style_margin_top(lvt_arp.mode, 20, 0);
-    lv_label_set_text_static(lvt_arp.mode, "");
-
     lvt_footer("", "ARP", "");
     lvt_arp_show();
 }
@@ -65,6 +71,7 @@ static const modd_page_t PAGE_ARP = {
     .flags     = 0,
     .enter     = lvt_arp_enter,
     .status    = lvt_arp_show,
+    .draw      = lvt_arp_draw,
     .controls  = ARP_CONTROLS,
     .ncontrols = 4,
     .help_text = "K1  Mode\nK2  Tempo\nK3  Range\nK4  Gate",

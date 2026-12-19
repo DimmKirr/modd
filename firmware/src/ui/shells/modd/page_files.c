@@ -14,8 +14,9 @@
  * the top, back HOME; SELECT goes on to DISK. */
 
 static struct {
-    lv_obj_t *head, *path, *state, *state_sub, *rows;
     lvt_list_t list;
+    char      path[48], state[20], state_sub[20];
+    uint8_t   mounted;
     uint32_t  disk;                     /* enabled, mounted, host active: what the page shows */
 } lvt_files;
 
@@ -29,17 +30,15 @@ static void lvt_files_show(void)
 {
     int mounted = udisk_is_mounted();
     const char *mid = "---";
-    lv_obj_set_hidden(lvt_files.head, !mounted);
-    lv_obj_set_hidden(lvt_files.path, !mounted);
-    lv_obj_set_hidden(lvt_files.rows, !mounted);
-    lv_obj_set_hidden(lvt_files.state, mounted);
-    lv_obj_set_hidden(lvt_files.state_sub, mounted);
+    lvt_files.mounted = mounted ? 1 : 0;
     if (mounted) {
-        lvt_text(lvt_files.path, LIST_UDISK.title ? LIST_UDISK.title() : "/");
+        const char *p = LIST_UDISK.title ? LIST_UDISK.title() : "/";
+        cv_strncpy(lvt_files.path, p, sizeof lvt_files.path - 1u);
+        lvt_files.path[sizeof lvt_files.path - 1u] = 0;
     } else {
-        lvt_text(lvt_files.state, !udisk_is_enabled() ? "USB Disk Off" : "No USB Disk");
-        lvt_text(lvt_files.state_sub, !udisk_is_enabled() ? "SETTINGS HW: DISK"
-                 : udisk_active ? "OTG:HOST" : "OTG:DEVICE");
+        cv_strcpy(lvt_files.state, !udisk_is_enabled() ? "USB Disk Off" : "No USB Disk");
+        cv_strcpy(lvt_files.state_sub, !udisk_is_enabled() ? "SETTINGS HW: DISK"
+               : udisk_active ? "OTG:HOST" : "OTG:DEVICE");
     }
     if (!udisk_is_enabled()) mid = "OFF";
     else if (mounted) mid = "FAT32";
@@ -49,38 +48,33 @@ static void lvt_files_show(void)
     lvt_footer("BACK", mid, "OPEN");
 }
 
+#define LVT_FILES_LIST_Y 28     /* body y where the list's rows start (list.c draws them) */
+
+static void lvt_files_draw(void)
+{
+    uint32_t s;
+    for (s = 0; s < 8u; s++) {
+        int32_t oy = -(int32_t)(s * CV_STRIP_H);
+        cv_begin(CV_W, CV_STRIP_H, lvt_pal.bg);
+        if (lvt_files.mounted) {
+            cv_text_draw(4, oy + 3, &cv_font_10, lvt_pal.accent, lvt_pal.bg, "USB DISK");
+            cv_text_draw(4, oy + 15, &cv_font_10, lvt_pal.text, lvt_pal.bg, lvt_files.path);
+            lvt_rule_draw(oy + LVT_FILES_LIST_Y - 2);
+            /* TODO(list.c canvas port): the list's 8 rows draw from LVT_FILES_LIST_Y */
+        } else {
+            cv_text_aligned(0, oy + 52, (int32_t)CV_W, &cv_font_14, lvt_pal.dim, lvt_pal.bg,
+                            lvt_files.state, CV_ALIGN_CENTER);
+            cv_text_aligned(0, oy + 74, (int32_t)CV_W, &cv_font_10, lvt_pal.mid, lvt_pal.bg,
+                            lvt_files.state_sub, CV_ALIGN_CENTER);
+        }
+        cv_blit(0, LVT_BODY_Y + s * CV_STRIP_H);
+        cv_swap_buf();
+    }
+}
+
 static void lvt_files_enter(void)
 {
-    lv_obj_t *body = lvt_page_begin();
-
-    lv_obj_set_style_pad_row(body, 0, 0);
-    lvt_files.head = lv_label_create(body);
-    lv_obj_add_style(lvt_files.head, &lvt_st_small, 0);
-    lv_obj_set_style_text_color(lvt_files.head, lvt_pal.accent, 0);
-    lv_label_set_text_static(lvt_files.head, "USB DISK");
-    lvt_files.path = lv_label_create(body);
-    lv_obj_add_style(lvt_files.path, &lvt_st_small, 0);
-    lv_obj_set_width(lvt_files.path, lv_pct(100));
-    lv_label_set_long_mode(lvt_files.path, LV_LABEL_LONG_MODE_DOTS);
-    lv_label_set_text_static(lvt_files.path, "");
-    lvt_rule(body);
-
-    lvt_files.state = lv_label_create(body);
-    lv_obj_add_style(lvt_files.state, &lvt_st_dim, 0);
-    lv_obj_set_width(lvt_files.state, lv_pct(100));
-    lv_obj_set_style_text_align(lvt_files.state, LV_TEXT_ALIGN_CENTER, 0);
-    lv_obj_set_style_margin_top(lvt_files.state, 40, 0);
-    lv_label_set_text_static(lvt_files.state, "");
-    lvt_files.state_sub = lv_label_create(body);
-    lv_obj_add_style(lvt_files.state_sub, &lvt_st_small, 0);
-    lv_obj_add_style(lvt_files.state_sub, &lvt_st_mid, 0);
-    lv_obj_set_width(lvt_files.state_sub, lv_pct(100));
-    lv_obj_set_style_text_align(lvt_files.state_sub, LV_TEXT_ALIGN_CENTER, 0);
-    lv_label_set_text_static(lvt_files.state_sub, "");
-
-    lvt_files.rows = lvt_box(body, LV_FLEX_FLOW_COLUMN);
     lvt_list_init(&lvt_files.list, &LIST_UDISK, ENC_ALGO);
-    lvt_list_build(&lvt_files.list, lvt_files.rows, 8, 18);
     lvt_list_open(&lvt_files.list);
     lvt_files.disk = lvt_files_disk();
     lvt_files_show();
@@ -148,6 +142,7 @@ static const modd_page_t PAGE_FILES = {
     .enter  = lvt_files_enter,
     .leave  = lvt_files_leave,
     .status = lvt_files_status,
+    .draw   = lvt_files_draw,
     .controls  = FILES_CONTROLS,
     .ncontrols = 2,
     .button = lvt_files_button,

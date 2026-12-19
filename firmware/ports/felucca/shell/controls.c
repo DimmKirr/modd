@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Dmitry Kireev (@DimmKirr)
-/* Felucca LVGL skin control map.
+/* Felucca skin control map.
  *
  * Taps match upstream Felucca: each button opens its family.
  * Holds: HOME = MENU (Settings); FX/GLO/SCL/EDIT/SEQ/REC are layer overlays

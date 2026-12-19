@@ -7,19 +7,22 @@ static uint8_t lvt_brightness = 100;   /* no global param for it yet */
 static void lvt_brightness_show(void)
 {
     char b[12];
-    lv_snprintf(b, sizeof b, "%d", (int)lvt_brightness);
+    cv_snprintf(b, sizeof b, "%d", (int)lvt_brightness);
     lvt_card_set(0, "BRT", b, "%", lvt_pal.primary, lvt_brightness * 10);
     lvt_card_set(1, "---", "---", "", lvt_pal.dim, -1);
     lvt_card_set(2, "---", "---", "", lvt_pal.dim, -1);
     lvt_card_set(3, "---", "---", "", lvt_pal.dim, -1);
 }
 
+static void lvt_brightness_draw(void)
+{
+    lvt_cards_draw();
+    lvt_body_fill(LVT_BODY_Y + LVT_CARDS_H, LVT_BODY_H - LVT_CARDS_H);
+}
+
 static void lvt_brightness_enter(void)
 {
-    lv_obj_t *body = lvt_page_begin();
-    lvt_cards(body);
     lvt_footer("", "BRIGHTNESS", "");
-    lvt_brightness_show();
 }
 
 static int lvt_brightness_k1(int32_t clicks)
@@ -45,6 +48,7 @@ static const modd_page_t PAGE_BRIGHTNESS = {
     .flags  = 0,
     .enter  = lvt_brightness_enter,
     .status = lvt_brightness_show,
+    .draw = lvt_brightness_draw,
     .controls  = BRIGHTNESS_CONTROLS,
     .ncontrols = 1,
     .help_text = "K1  Brightness",

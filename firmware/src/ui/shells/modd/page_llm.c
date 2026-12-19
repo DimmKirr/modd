@@ -10,11 +10,12 @@ static const char *const LLM_NOTE_NAMES[] = {
 #define LLM_PAGE_ASKING   1
 #define LLM_PAGE_DONE     2
 #define LLM_PAGE_ERROR    3
+#define LLM_BODY_MAX      160
 
 static struct {
-    lv_obj_t *title_lbl;
-    lv_obj_t *body_lbl;
-    lv_obj_t *hint_lbl;
+    char      title[8];
+    char      body[LLM_BODY_MAX];
+    uint8_t   show_hint;
     uint8_t   state;
     uint8_t   last_note;      /* 0..11 */
     char      prompt[128];
@@ -23,7 +24,7 @@ static struct {
 static void lvt_llm_ask(uint8_t note12)
 {
     lvt_llm.last_note = note12;
-    lv_snprintf(lvt_llm.prompt, sizeof lvt_llm.prompt,
+    cv_snprintf(lvt_llm.prompt, sizeof lvt_llm.prompt,
         "Name one famous song in the key of %s major. "
         "Reply with only the song title and artist, nothing else.",
         LLM_NOTE_NAMES[note12 % 12u]);
@@ -31,13 +32,19 @@ static void lvt_llm_ask(uint8_t note12)
     if (llm_generate(lvt_llm.prompt) == 0) {
         lvt_llm.state = LLM_PAGE_ASKING;
         toast_status("ASKING...");
-        lvt_text(lvt_llm.title_lbl, LLM_NOTE_NAMES[note12 % 12u]);
-        lvt_text(lvt_llm.body_lbl, "");
-        lv_obj_set_hidden(lvt_llm.hint_lbl, 1);
+        cv_snprintf(lvt_llm.title, sizeof lvt_llm.title, "%s", LLM_NOTE_NAMES[note12 % 12u]);
+        lvt_llm.body[0] = 0;
+        lvt_llm.show_hint = 0;
     } else {
         lvt_llm.state = LLM_PAGE_ERROR;
         toast_error("LLM BUSY");
     }
+}
+
+static void lvt_llm_set_body(const char *t)
+{
+    cv_strncpy(lvt_llm.body, t ? t : "", sizeof lvt_llm.body - 1u);
+    lvt_llm.body[sizeof lvt_llm.body - 1u] = 0;
 }
 
 static void lvt_llm_show(void)
@@ -48,42 +55,71 @@ static void lvt_llm_show(void)
         if (d->valid) {
             lvt_llm.state = LLM_PAGE_DONE;
             toast_clear();
-            lvt_text(lvt_llm.body_lbl, d->text);
+            lvt_llm_set_body(d->text);
         } else if (d->error) {
             lvt_llm.state = LLM_PAGE_ERROR;
             toast_error("NO REPLY");
-            lvt_text(lvt_llm.body_lbl, "check WiFi or API key");
+            lvt_llm_set_body("check WiFi or API key");
         }
+    }
+}
+
+/* greedy word wrap of `t` into rows of at most `w` px; returns the end of the row
+ * starting at t in *len (bytes) and the start of the next row */
+static const char *lvt_llm_row(const char *t, int32_t w, char *out, uint32_t n)
+{
+    uint32_t len = 0, brk = 0;
+    while (t[len] && len + 1u < n) {
+        out[len] = t[len];
+        out[len + 1u] = 0;
+        if (cv_text_width(&cv_font_14, out) > w)
+            break;
+        if (t[len] == ' ') brk = len;
+        len++;
+    }
+    if (t[len] && brk) len = brk;
+    else if (t[len] && !len) len = 1;
+    memcpy(out, t, len);
+    out[len] = 0;
+    t += len;
+    while (*t == ' ') t++;
+    return t;
+}
+
+static void lvt_llm_draw(void)
+{
+    uint32_t s, r;
+    char rows[6][40];
+    const char *t = lvt_llm.body;
+    uint32_t nrows = 0;
+    while (*t && nrows < 6u)
+        t = lvt_llm_row(t, (int32_t)CV_W - 24, rows[nrows++], sizeof rows[0]);
+
+    for (s = 0; s < 8u; s++) {
+        int32_t oy = -(int32_t)(s * CV_STRIP_H);
+        cv_begin(CV_W, CV_STRIP_H, lvt_pal.bg);
+        cv_text_aligned(0, oy + 24, (int32_t)CV_W, &cv_font_20, lvt_pal.text, lvt_pal.bg,
+                        lvt_llm.title, CV_ALIGN_CENTER);
+        for (r = 0; r < nrows; r++)
+            cv_text_aligned(12, oy + 60 + (int32_t)r * 18, (int32_t)CV_W - 24, &cv_font_14,
+                            lvt_pal.text, lvt_pal.bg, rows[r], CV_ALIGN_CENTER);
+        if (lvt_llm.show_hint)
+            cv_text_aligned(0, oy + 90, (int32_t)CV_W, &cv_font_10, lvt_pal.dim, lvt_pal.bg,
+                            "press a key", CV_ALIGN_CENTER);
+        cv_blit(0, LVT_BODY_Y + s * CV_STRIP_H);
+        cv_swap_buf();
     }
 }
 
 static void lvt_llm_enter(void)
 {
-    lv_obj_t *body = lvt_page_begin(), *panel;
     home_data_t hd;
-
-    panel = lvt_panel(body);
-    lv_obj_set_flex_align(panel, LV_FLEX_ALIGN_CENTER,
-                          LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_all(panel, 12, 0);
-    lv_obj_set_style_pad_row(panel, 8, 0);
-
-    lvt_llm.title_lbl = lv_label_create(panel);
-    lv_obj_set_style_text_font(lvt_llm.title_lbl, &modd_font_20, 0);
-    lv_label_set_text_static(lvt_llm.title_lbl, "");
-
-    lvt_llm.body_lbl = lv_label_create(panel);
-    lv_obj_set_width(lvt_llm.body_lbl, lv_pct(100));
-    lv_label_set_long_mode(lvt_llm.body_lbl, LV_LABEL_LONG_MODE_WRAP);
-    lv_label_set_text_static(lvt_llm.body_lbl, "");
-
-    lvt_llm.hint_lbl = lv_label_create(panel);
-    lv_obj_add_style(lvt_llm.hint_lbl, &lvt_st_dim, 0);
-    lv_obj_add_style(lvt_llm.hint_lbl, &lvt_st_small, 0);
-    lv_label_set_text_static(lvt_llm.hint_lbl, "press a key");
 
     net_need();
     lvt_llm.state = LLM_PAGE_IDLE;
+    lvt_llm.title[0] = 0;
+    lvt_llm.body[0] = 0;
+    lvt_llm.show_hint = 1;
 
     /* if the user already has a root note, show it as the starting hint */
     home_read(&hd);
@@ -120,6 +156,7 @@ static const modd_page_t PAGE_LLM = {
     .enter  = lvt_llm_enter,
     .leave  = lvt_llm_leave,
     .status = lvt_llm_show,
+    .draw   = lvt_llm_draw,
     .key    = lvt_llm_key,
     .button = lvt_llm_button,
     .help_text =

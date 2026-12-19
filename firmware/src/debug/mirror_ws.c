@@ -12,7 +12,7 @@
  *   byte 3+     body (layout identical to mirror.c's protocol)
  *
  * Include order: this file must come AFTER rpc_ws.c (needs ws_state,
- * ws_send_bin) and AFTER the LVGL headers.  mirror_blit / mirror_fill
+ * ws_send_bin) and AFTER the UI headers.  mirror_blit / mirror_fill
  * are called from lcd.c which is included earlier; modd.c forward-declares
  * them so the compiler sees them before lcd.c's calls. */
 
@@ -84,7 +84,7 @@ static int      mr_ctl_send(const uint8_t *p, uint32_t n)
 static void mr_redraw(void)
 {
 #ifdef CONFIG_UI_SHELL_MODD
-    lv_obj_invalidate(lv_screen_active());
+    nav_dirty = 1;
 #endif
 }
 static int mr_test(int on) { (void)on; return 0; }

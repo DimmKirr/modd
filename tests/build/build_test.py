@@ -228,22 +228,3 @@ def test_linker_script_follows_the_memory_map():
     assert build.linker_script({'AUDIO', 'UDISK'}) == 'app.ld'
     assert build.linker_script({'DOCK', 'AUDIO'}) == 'app_dock.ld'
 
-
-def _lvgl_flags(root, tc):
-    return ['-Os', '-isystem', f'{tc}/pi32v2/include', f'-I{root}/firmware/vendor/lvgl/include']
-
-
-def test_lvgl_cache_key_ignores_repo_and_toolchain_location():
-    a = build.lvgl_cache_key(_lvgl_flags('/Users/d/modd', '/Users/d/.tc'), b'conf', b'ver',
-                             Path('/Users/d/modd'), Path('/Users/d/.tc'))
-    b = build.lvgl_cache_key(_lvgl_flags('/MODD/Users/d/modd', '/home/d/.tc'), b'conf', b'ver',
-                             Path('/MODD/Users/d/modd'), Path('/home/d/.tc'))
-    assert a == b
-
-
-def test_lvgl_cache_key_still_tracks_flags_conf_and_version():
-    root, tc = Path('/r'), Path('/t')
-    base = build.lvgl_cache_key(_lvgl_flags(root, tc), b'conf', b'ver', root, tc)
-    assert base != build.lvgl_cache_key(_lvgl_flags(root, tc) + ['-DX'], b'conf', b'ver', root, tc)
-    assert base != build.lvgl_cache_key(_lvgl_flags(root, tc), b'conf2', b'ver', root, tc)
-    assert base != build.lvgl_cache_key(_lvgl_flags(root, tc), b'conf', b'ver2', root, tc)

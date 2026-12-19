@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Dmitry Kireev (@DimmKirr)
-/* MENU (Settings): every SYS_MENU item (modd_sys_menu.h) by tab, as LVGL widgets.
+/* MENU (Settings): every SYS_MENU item (modd_sys_menu.h) by tab, via canvas draw calls.
  *
  *   tabs     the tabs that have something: DISPLAY always (PALETTE), NETWORK with the
  *            network readout (CONFIG_SYS_MENU_NETWORK), the rest when they have items
@@ -27,16 +27,74 @@ static struct {
     uint8_t req;                        /* tab + 1 asked for by the REST API, 0: none */
 } mset;
 
+/* The body is drawn from a flat list of entries (rows, rules, captions) that the
+ * builders below fill; `row[r]` maps the selectable row r to its entry. */
+#define MSET_NE 24u
+#define MSET_LIST_Y 22
+#define MSET_LIST_H 170
+#define MSET_H_ROW  20
+#define MSET_H_RULE 8
+#define MSET_H_CAP  14
+
+enum { ME_ROW, ME_RULE, ME_CAP };
+
+typedef struct {
+    char     name[28], val[20];
+    uint16_t vcol;                      /* value colour, 0: the default */
+    uint8_t  kind, sw, small, pal;      /* sw: 0 none, 1 off, 2 on */
+} mset_ent_t;
+
 static struct {
-    lv_obj_t *tabs, *tab[SMTAB_COUNT], *list;
-    lv_obj_t *row[MSET_ROWS_MAX], *val[MSET_ROWS_MAX], *sw[MSET_ROWS_MAX];
+    mset_ent_t e[MSET_NE];
+    uint32_t   ne;
+    uint8_t    row[MSET_ROWS_MAX];      /* entry of selectable row r */
+    uint8_t    cur;                     /* entry that is selected, 0xFF: none */
     const sys_menu_item_t *it[MSET_ROWS_MAX];
-    uint32_t  nrows;
-    lv_obj_t *swatch[4], *pal_name;
+    uint32_t   nrows;
+    int32_t    scroll;
 #ifdef CONFIG_SYS_MENU_NETWORK
-    lv_obj_t *net[4];
+    uint8_t    net[4];
 #endif
 } lvt_set;
+
+static void mset_cpy(char *d, uint32_t n, const char *s)
+{
+    cv_strncpy(d, s ? s : "", n - 1u);
+    d[n - 1u] = 0;
+}
+
+static uint32_t mset_ent_add(uint8_t kind, const char *name)
+{
+    mset_ent_t *e;
+    if (lvt_set.ne >= MSET_NE)
+        return MSET_NE - 1u;
+    e = &lvt_set.e[lvt_set.ne];
+    memset(e, 0, sizeof *e);
+    e->kind = kind;
+    mset_cpy(e->name, sizeof e->name, name);
+    return lvt_set.ne++;
+}
+
+static int32_t mset_ent_h(const mset_ent_t *e)
+{
+    return e->kind == ME_ROW ? MSET_H_ROW : e->kind == ME_RULE ? MSET_H_RULE : MSET_H_CAP;
+}
+
+/* keep entry i inside the list area */
+static void mset_scroll_to(uint32_t i)
+{
+    int32_t y = 0, h;
+    uint32_t k;
+    for (k = 0; k < i && k < lvt_set.ne; k++)
+        y += mset_ent_h(&lvt_set.e[k]);
+    h = i < lvt_set.ne ? mset_ent_h(&lvt_set.e[i]) : 0;
+    if (y < lvt_set.scroll)
+        lvt_set.scroll = y;
+    if (y + h > lvt_set.scroll + MSET_LIST_H)
+        lvt_set.scroll = y + h - MSET_LIST_H;
+    if (lvt_set.scroll < 0)
+        lvt_set.scroll = 0;
+}
 
 static uint32_t mset_tab_count(uint32_t tab)
 {
@@ -59,7 +117,6 @@ static int mset_tab_visible(uint32_t tab)
     return 0;
 }
 
-/* rows of the tab on screen: DISPLAY has PALETTE before its items */
 static uint32_t mset_extra(void) { return mset.tab == SMTAB_DISPLAY ? 1u : 0u; }
 static uint32_t mset_nrows(void) { return mset_extra() + mset_tab_count(mset.tab); }
 
@@ -81,61 +138,24 @@ static int mset_is_switch(const sys_menu_item_t *it)
 }
 
 /* ----------------------------------------------------------------- rows --- */
-static lv_obj_t *mset_row_new(const char *name)
+static uint32_t mset_row_new(const char *name)
 {
-    lv_obj_t *row = lvt_row(lvt_set.list, MSET_ROW_H), *l;
-    l = lv_label_create(row);
-    lv_label_set_text_static(l, name);
-    lv_obj_add_style(l, &lvt_st_dim, 0);
-    lv_obj_set_flex_grow(l, 1);
-    return row;
-}
-
-static void mset_theme_show(void)
-{
-    uint32_t k;
-    for (k = 0; k < 4u; k++)
-        lvt_bg_color(lvt_set.swatch[k], lvt_pal.trk_c[k], 0);
-    lvt_text(lvt_set.pal_name, UI_PALETTES[lvt_pal.idx].name);
+    return mset_ent_add(ME_ROW, name);
 }
 
 static void mset_theme_row(void)
 {
-    lv_obj_t *row = mset_row_new("PALETTE"), *sw;
-    uint32_t k;
-    sw = lvt_box(row, LV_FLEX_FLOW_ROW);
-    lv_obj_set_width(sw, LV_SIZE_CONTENT);
-    lv_obj_set_style_pad_column(sw, 3, 0);
-    for (k = 0; k < 4u; k++) {
-        lv_obj_t *s = lv_obj_create(sw);
-        lv_obj_remove_style_all(s);
-        lv_obj_set_size(s, 8, 8);
-        lv_obj_set_style_radius(s, 2, 0);
-        lv_obj_set_style_bg_opa(s, LV_OPA_COVER, 0);
-        lvt_set.swatch[k] = s;
-    }
-    lvt_set.pal_name = lv_label_create(row);
-    lv_obj_set_width(lvt_set.pal_name, 60);
-    lv_obj_set_style_text_align(lvt_set.pal_name, LV_TEXT_ALIGN_RIGHT, 0);
-    lv_label_set_text_static(lvt_set.pal_name, "");
-    lvt_set.row[0] = row;
+    uint32_t e = mset_row_new("PALETTE");
+    lvt_set.e[e].pal = 1;               /* swatches and name are drawn live */
+    lvt_set.row[0] = (uint8_t)e;
     lvt_set.it[0] = 0;
-    mset_theme_show();
 }
 
 static void mset_item_row(uint32_t r, const sys_menu_item_t *it)
 {
-    lv_obj_t *row = mset_row_new(it->name);
-    lvt_set.sw[r] = 0;
-    if (mset_is_switch(it)) {           /* shows the value; OCT+/OCT- change it */
-        lv_obj_t *s = lv_switch_create(row);
-        lv_obj_set_size(s, 30, 16);
-        lv_obj_set_clickable(s, false);
-        lvt_set.sw[r] = s;
-    }
-    lvt_set.val[r] = lv_label_create(row);
-    lv_label_set_text_static(lvt_set.val[r], "");
-    lvt_set.row[r] = row;
+    uint32_t e = mset_row_new(it->name);
+    lvt_set.e[e].sw = mset_is_switch(it) ? 1u : 0u;   /* shows the value; OCT+/OCT- change it */
+    lvt_set.row[r] = (uint8_t)e;
     lvt_set.it[r] = it;
 }
 
@@ -145,33 +165,29 @@ static const char *const MSET_NET_NAMES[4] = { "LINK", "IP", "GATEWAY", "DNS" };
 static void mset_net_rows(void)
 {
     uint32_t i;
-    lv_obj_set_style_margin_top(lvt_rule(lvt_set.list), 4, 0);
-    for (i = 0; i < 4u; i++) {
-        lv_obj_t *row = mset_row_new(MSET_NET_NAMES[i]);
-        lvt_set.net[i] = lv_label_create(row);
-        lv_obj_add_style(lvt_set.net[i], &lvt_st_dim, 0);
-        lv_label_set_text_static(lvt_set.net[i], "");
-    }
+    mset_ent_add(ME_RULE, "");
+    for (i = 0; i < 4u; i++)
+        lvt_set.net[i] = (uint8_t)mset_row_new(MSET_NET_NAMES[i]);
 }
 
-static void mset_ip_text(lv_obj_t *l, uint32_t ip)
+static void mset_ip_text(uint32_t e, uint32_t ip)
 {
     char b[16];
     if (!ip) {
-        lvt_text(l, "-");
+        mset_cpy(lvt_set.e[e].val, sizeof lvt_set.e[e].val, "-");
         return;
     }
-    lv_snprintf(b, sizeof b, "%u.%u.%u.%u", (unsigned)(ip & 255u), (unsigned)((ip >> 8) & 255u),
+    cv_snprintf(b, sizeof b, "%u.%u.%u.%u", (unsigned)(ip & 255u), (unsigned)((ip >> 8) & 255u),
                 (unsigned)((ip >> 16) & 255u), (unsigned)(ip >> 24));
-    lvt_text(l, b);
+    mset_cpy(lvt_set.e[e].val, sizeof lvt_set.e[e].val, b);
 }
 
 static void mset_net_show(void)
 {
     net_data_t d;
     net_read(&d);
-    lvt_text(lvt_set.net[0], d.link);
-    lvt_text_color(lvt_set.net[0], d.connected ? lvt_pal.primary : lvt_pal.dim);
+    mset_cpy(lvt_set.e[lvt_set.net[0]].val, sizeof lvt_set.e[0].val, d.link);
+    lvt_set.e[lvt_set.net[0]].vcol = d.connected ? lvt_pal.primary : lvt_pal.dim;
     mset_ip_text(lvt_set.net[1], d.ip);
     mset_ip_text(lvt_set.net[2], d.gw);
     mset_ip_text(lvt_set.net[3], d.dns);
@@ -186,16 +202,19 @@ static uint8_t    minstr_open;
 /* dock_install's progress, drawn at once: the install blocks the UI task until it is done */
 static void minstr_progress(const char *what, uint32_t pct)
 {
-    char b[48];
-    lv_snprintf(b, sizeof b, "%s %u%%", what, (unsigned)pct);
+    static char b[48];
+    cv_snprintf(b, sizeof b, "%s %u%%", what, (unsigned)pct);
     lvt_footer("", b, "");
-    lv_refr_now(lvt_disp);
+    cv_begin(CV_W, LVT_FOOT_H, lvt_pal.surf);
+    cv_draw_footer();
+    cv_blit(0, CV_H - LVT_FOOT_H);
+    cv_swap_buf();
 }
 
 static void minstr_enter(void)
 {
     lvt_list_init(&minstr_list, &LIST_INSTR, ENC_ALGO);
-    lvt_list_build(&minstr_list, lvt_set.list, 7, MSET_ROW_H);
+    /* the list rows are drawn by list.c (canvas port pending) */
     minstr_list.cursor = dock_cur == DOCK_NONE ? 0 : dock_cur + 1u;
     dock_progress = minstr_progress;
     lvt_list_open(&minstr_list);
@@ -219,9 +238,8 @@ static uint8_t    mota_open;
 
 static void mota_enter(void)
 {
-    lv_obj_clean(lvt_set.list);
+    lvt_set.ne = 0;
     lvt_list_init(&mota_list, &LIST_OTA, ENC_ALGO);
-    lvt_list_build(&mota_list, lvt_set.list, 5, MSET_ROW_H);
     lvt_list_open(&mota_list);
     mota_open = 1;
 }
@@ -249,8 +267,7 @@ static uint8_t mwifi_settings_row;        /* row index of "WIFI SETTINGS" in the
 static char    mwifi_edit_ssid[33];
 
 #define MWIFI_MAX_ROWS 10u
-static lv_obj_t *mwifi_rows[MWIFI_MAX_ROWS];
-static lv_obj_t *mwifi_vals[MWIFI_MAX_ROWS];
+static uint8_t   mwifi_rows[MWIFI_MAX_ROWS];    /* entry of each selectable row */
 static uint32_t  mwifi_nrows;
 
 static uint8_t mwifi_strength(int8_t rssi)
@@ -283,78 +300,53 @@ static void mwifi_reconnect(void)
     }
 }
 
+static void mwifi_mask_pass(char *masked, uint32_t n)
+{
+    uint32_t plen = 0, i;
+    const char *p = sys_settings.wifi_pass;
+    while (*p++) plen++;
+    if (plen > 0) {
+        if (plen > 6u) plen = 6u;
+        for (i = 0; i < plen && i + 1u < n; i++) masked[i] = '*';
+        masked[i] = 0;
+    } else {
+        mset_cpy(masked, n, ">");
+    }
+}
+
 /* ---- state 2: AP detail ---- */
 static void mwifi_detail_build(void)
 {
-    lv_obj_clean(lvt_set.list);
+    uint32_t e;
+    lvt_set.ne = 0;
+    lvt_set.scroll = 0;
     mwifi_nrows = 0;
     mwifi_detail_row = 0;
 
-    {
-        lv_obj_t *row = mset_row_new("SSID");
-        lv_obj_t *v = lv_label_create(row);
-        lv_label_set_text(v, mwifi_edit_ssid);
-        mwifi_rows[0] = row;
-        mwifi_vals[0] = v;
-        mwifi_nrows = 1;
-    }
+    e = mset_row_new("SSID");
+    mset_cpy(lvt_set.e[e].val, sizeof lvt_set.e[e].val, mwifi_edit_ssid);
+    mwifi_rows[0] = (uint8_t)e;
 
-    {
-        lv_obj_t *row = mset_row_new("PASSWORD");
-        lv_obj_t *v = lv_label_create(row);
-        char masked[8];
-        uint32_t plen = 0;
-        const char *p = sys_settings.wifi_pass;
-        while (*p++) plen++;
-        if (plen > 0) {
-            uint32_t i, n = plen < 6u ? plen : 6u;
-            for (i = 0; i < n; i++) masked[i] = '*';
-            masked[n] = 0;
-            lv_label_set_text(v, masked);
-        } else {
-            lv_label_set_text_static(v, LV_SYMBOL_PLAY);
-        }
-        lv_obj_add_style(v, &lvt_st_small, 0);
-        mwifi_rows[1] = row;
-        mwifi_vals[1] = v;
-        mwifi_nrows = 2;
-    }
+    e = mset_row_new("PASSWORD");
+    lvt_set.e[e].small = 1;
+    mwifi_mask_pass(lvt_set.e[e].val, sizeof lvt_set.e[e].val);
+    mwifi_rows[1] = (uint8_t)e;
 
-    lv_obj_set_style_margin_top(lvt_rule(lvt_set.list), 4, 0);
-    {
-        lv_obj_t *row = mset_row_new("STATUS");
-        lv_obj_t *v = lv_label_create(row);
-        lv_label_set_text_static(v, "");
-        mwifi_rows[2] = row;
-        mwifi_vals[2] = v;
-        mwifi_nrows = 3;
-    }
+    mset_ent_add(ME_RULE, "");
+    e = mset_row_new("STATUS");
+    mwifi_rows[2] = (uint8_t)e;
+    mwifi_nrows = 3;
 
     mwifi_open = 2;
 }
 
 static void mwifi_detail_show(void)
 {
-    uint32_t i;
-    for (i = 0; i < mwifi_nrows; i++)
-        lv_obj_set_state(mwifi_rows[i], LV_STATE_CHECKED, i == mwifi_detail_row);
+    mwifi_mask_pass(lvt_set.e[mwifi_rows[1]].val, sizeof lvt_set.e[0].val);
+    lvt_set.cur = mwifi_rows[mwifi_detail_row < mwifi_nrows ? mwifi_detail_row : 0];
 
     {
-        char masked[8];
-        uint32_t plen = 0;
-        const char *p = sys_settings.wifi_pass;
-        while (*p++) plen++;
-        if (plen > 0) {
-            uint32_t j, n = plen < 6u ? plen : 6u;
-            for (j = 0; j < n; j++) masked[j] = '*';
-            masked[n] = 0;
-            lvt_text(mwifi_vals[1], masked);
-        } else {
-            lvt_text(mwifi_vals[1], LV_SYMBOL_PLAY);
-        }
-    }
-
-    {
+        mset_ent_t *v = &lvt_set.e[mwifi_rows[2]];
         int st = wifi_get_state();
         const char *s = "IDLE";
         if (st == WIFI_STATE_CONNECTED)  s = "CONNECTED";
@@ -362,8 +354,8 @@ static void mwifi_detail_show(void)
         else if (st == WIFI_STATE_ASSOC) s = "ASSOC";
         else if (st == WIFI_STATE_SCANNING) s = "SCANNING";
         else if (st == WIFI_STATE_OFF)   s = "OFF";
-        lvt_text(mwifi_vals[2], s);
-        lvt_text_color(mwifi_vals[2], st == WIFI_STATE_CONNECTED ? lvt_pal.primary : lvt_pal.dim);
+        mset_cpy(v->val, sizeof v->val, s);
+        v->vcol = st == WIFI_STATE_CONNECTED ? lvt_pal.primary : lvt_pal.dim;
     }
 
     if (mwifi_detail_row == 1)
@@ -377,71 +369,44 @@ static void mwifi_detail_show(void)
 /* ---- state 1: WiFi Settings (current AP + scan list) ---- */
 static void mwifi_settings_build(void)
 {
-    uint32_t i, r = 0;
-    lv_obj_clean(lvt_set.list);
+    uint32_t i, r = 0, e;
+    lvt_set.ne = 0;
+    lvt_set.scroll = 0;
     mwifi_nrows = 0;
     mwifi_ap_row = 0;
 
-    {
-        lv_obj_t *row = mset_row_new(sys_settings.wifi_ssid[0] ? sys_settings.wifi_ssid : "(no AP)");
-        lv_obj_t *name_lbl = lv_obj_get_child(row, 0);
-        lv_obj_set_flex_grow(name_lbl, 1);
-        lv_label_set_long_mode(name_lbl, LV_LABEL_LONG_CLIP);
-        lv_obj_add_style(name_lbl, &lvt_st_small, 0);
-        lv_obj_t *v = lv_label_create(row);
-        {
-            wifi_state_t ws = wifi_get_state();
-            if (!sys_settings.wifi_ssid[0]) {
-                lv_label_set_text_static(v, LV_SYMBOL_PLAY);
-            } else if (ws == WIFI_STATE_CONNECTED) {
-                lv_label_set_text_static(v, LV_SYMBOL_OK);
-            } else if (ws >= WIFI_STATE_AUTH) {
-                lv_label_set_text_static(v, "...");
-            } else {
-                lv_label_set_text_static(v, LV_SYMBOL_CLOSE);
-            }
-        }
-        lv_obj_add_style(v, &lvt_st_small, 0);
-        mwifi_rows[r] = row;
-        mwifi_vals[r] = v;
-        r++;
-    }
+    e = mset_row_new(sys_settings.wifi_ssid[0] ? sys_settings.wifi_ssid : "(no AP)");
+    lvt_set.e[e].small = 1;
+    mwifi_rows[r++] = (uint8_t)e;
 
     if (wifi_bss_count > 0) {
-        lv_obj_set_style_margin_top(lvt_rule(lvt_set.list), 4, 0);
-        lvt_caption(lvt_set.list, "NEARBY");
+        mset_ent_add(ME_RULE, "");
+        mset_ent_add(ME_CAP, "NEARBY");
         for (i = 0; i < wifi_bss_count && r < MWIFI_MAX_ROWS; i++) {
-            struct wifi_bss *e = &wifi_bss_table[i];
-            if (!e->in_use) continue;
+            struct wifi_bss *b = &wifi_bss_table[i];
+            if (!b->in_use) continue;
             if (sys_settings.wifi_ssid[0]) {
                 uint32_t j = 0;
                 int same = 1;
-                while (j < 32u && sys_settings.wifi_ssid[j] && e->ssid[j]) {
-                    if (sys_settings.wifi_ssid[j] != e->ssid[j]) { same = 0; break; }
+                while (j < 32u && sys_settings.wifi_ssid[j] && b->ssid[j]) {
+                    if (sys_settings.wifi_ssid[j] != b->ssid[j]) { same = 0; break; }
                     j++;
                 }
-                if (same && !sys_settings.wifi_ssid[j] && !e->ssid[j]) continue;
+                if (same && !sys_settings.wifi_ssid[j] && !b->ssid[j]) continue;
             }
             {
-                lv_obj_t *row = mset_row_new(e->ssid);
-                lv_obj_t *name_lbl = lv_obj_get_child(row, 0);
-                lv_obj_set_flex_grow(name_lbl, 1);
-                lv_label_set_long_mode(name_lbl, LV_LABEL_LONG_CLIP);
-                lv_obj_add_style(name_lbl, &lvt_st_small, 0);
-                lv_obj_t *v = lv_label_create(row);
-                lv_label_set_text_static(v, LV_SYMBOL_WIFI);
-                {
-                    static const lv_opa_t WIFI_OPA[] = { LV_OPA_10, LV_OPA_30, LV_OPA_50, 191, LV_OPA_COVER };
-                    lv_obj_set_style_text_opa(v, WIFI_OPA[mwifi_strength(e->rssi)], 0);
-                }
-                mwifi_rows[r] = row;
-                mwifi_vals[r] = v;
-                r++;
+                static const char *const BARS[5] = { "|", "||", "|||", "||||", "|||||" };
+                uint8_t st = mwifi_strength(b->rssi);
+                e = mset_row_new(b->ssid);
+                lvt_set.e[e].small = 1;
+                mset_cpy(lvt_set.e[e].val, sizeof lvt_set.e[e].val, BARS[st]);
+                lvt_set.e[e].vcol = cv_mix(lvt_pal.bg, lvt_pal.text, 20 + 20 * (int32_t)st);
+                mwifi_rows[r++] = (uint8_t)e;
             }
         }
     } else {
-        lv_obj_set_style_margin_top(lvt_rule(lvt_set.list), 4, 0);
-        lvt_caption(lvt_set.list, wifi_get_state() == WIFI_STATE_OFF ? "WIFI OFF" : "SCANNING...");
+        mset_ent_add(ME_RULE, "");
+        mset_ent_add(ME_CAP, wifi_get_state() == WIFI_STATE_OFF ? "WIFI OFF" : "SCANNING...");
     }
 
     mwifi_nrows = r;
@@ -450,17 +415,17 @@ static void mwifi_settings_build(void)
 
 static void mwifi_settings_show(void)
 {
-    uint32_t i;
-    for (i = 0; i < mwifi_nrows; i++)
-        lv_obj_set_state(mwifi_rows[i], LV_STATE_CHECKED, i == mwifi_ap_row);
+    mset_ent_t *v = &lvt_set.e[mwifi_rows[0]];
+    lvt_set.cur = mwifi_rows[mwifi_ap_row < mwifi_nrows ? mwifi_ap_row : 0];
 
     {
-        int st = wifi_get_state();
-        const char *s = LV_SYMBOL_PLAY;
-        if (st == WIFI_STATE_CONNECTED) s = "OK " LV_SYMBOL_PLAY;
-        else if (st == WIFI_STATE_SCANNING) s = "... " LV_SYMBOL_PLAY;
-        else if (st == WIFI_STATE_WPA || st == WIFI_STATE_ASSOC || st == WIFI_STATE_AUTH) s = "... " LV_SYMBOL_PLAY;
-        lvt_text(mwifi_vals[0], s);
+        wifi_state_t ws = wifi_get_state();
+        const char *s = ">";
+        if (!sys_settings.wifi_ssid[0]) s = ">";
+        else if (ws == WIFI_STATE_CONNECTED) s = "OK";
+        else if (ws >= WIFI_STATE_AUTH) s = "...";
+        else s = "X";
+        mset_cpy(v->val, sizeof v->val, s);
     }
 
     lvt_footer("BACK", "", "SELECT");
@@ -511,7 +476,7 @@ static int mwifi_is_wifi_item(const sys_menu_item_t *it)
 /* the tab's rows, made again when the tab changes */
 static void mset_build(void)
 {
-    uint32_t r, n = mset_nrows(), t;
+    uint32_t r, n = mset_nrows();
 #ifdef CONFIG_DOCK
     minstr_leave();
 #endif
@@ -522,13 +487,10 @@ static void mset_build(void)
     mwifi_leave();
     mwifi_settings_row = 0xFF;
 #endif
-    lv_obj_clean(lvt_set.list);
+    lvt_set.ne = 0;
     lvt_set.nrows = 0;
-    for (t = 0; t < SMTAB_COUNT; t++)
-        if (lvt_set.tab[t])
-            lv_obj_set_state(lvt_set.tab[t], LV_STATE_CHECKED, t == mset.tab);
-    if (lvt_set.tab[mset.tab])
-        lv_obj_scroll_to_view(lvt_set.tab[mset.tab], LV_ANIM_OFF);
+    lvt_set.scroll = 0;
+    lvt_set.cur = 0xFF;
 #ifdef CONFIG_DOCK
     if (mset.tab == SMTAB_INSTR) {
         minstr_enter();
@@ -544,36 +506,14 @@ static void mset_build(void)
         lvt_set.nrows = r + 1u;
 #if defined(CONFIG_SYS_MENU_HARDWARE) && defined(CONFIG_WIFI)
         if (it && mwifi_is_wifi_item(it) && r + 1u < MSET_ROWS_MAX) {
-            lv_obj_t *wifi_grp = lv_obj_create(lvt_set.list);
-            lv_obj_remove_style_all(wifi_grp);
-            lv_obj_set_width(wifi_grp, lv_pct(100));
-            lv_obj_set_height(wifi_grp, LV_SIZE_CONTENT);
-            lv_obj_set_layout(wifi_grp, LV_LAYOUT_FLEX);
-            lv_obj_set_flex_flow(wifi_grp, LV_FLEX_FLOW_COLUMN);
-            lv_obj_set_style_pad_all(wifi_grp, 2, 0);
-            lv_obj_set_style_pad_row(wifi_grp, 0, 0);
-            lv_obj_set_style_border_width(wifi_grp, 1, 0);
-            lv_obj_set_style_border_color(wifi_grp, lvt_pal.line, 0);
-            lv_obj_set_style_radius(wifi_grp, 6, 0);
-            lv_obj_set_parent(lvt_set.row[r], wifi_grp);
-            {
-                lv_obj_t *saved = lvt_set.list;
-                lvt_set.list = wifi_grp;
-                r++;
-                {
-                    lv_obj_t *wr = mset_row_new("WIFI SETTINGS");
-                    lv_obj_t *wv = lv_label_create(wr);
-                    lv_label_set_text_static(wv, LV_SYMBOL_PLAY);
-                    lv_obj_add_style(wv, &lvt_st_small, 0);
-                    lvt_set.row[r] = wr;
-                    lvt_set.val[r] = wv;
-                    lvt_set.sw[r] = 0;
-                    lvt_set.it[r] = 0;
-                    mwifi_settings_row = (uint8_t)r;
-                    lvt_set.nrows = r + 1u;
-                }
-                lvt_set.list = saved;
-            }
+            uint32_t e;
+            r++;
+            e = mset_row_new("WIFI SETTINGS");
+            mset_cpy(lvt_set.e[e].val, sizeof lvt_set.e[e].val, ">");
+            lvt_set.row[r] = (uint8_t)e;
+            lvt_set.it[r] = 0;
+            mwifi_settings_row = (uint8_t)r;
+            lvt_set.nrows = r + 1u;
         }
 #endif
     }
@@ -586,7 +526,7 @@ static void mset_build(void)
 #else
     if (n == 0)
 #endif
-        lvt_caption(lvt_set.list, "(no items)");
+        mset_ent_add(ME_CAP, "(no items)");
     if (mset.row >= lvt_set.nrows)
         mset.row = 0;
 }
@@ -615,29 +555,34 @@ static void mset_show(void)
 #if defined(CONFIG_SYS_MENU_HARDWARE) && defined(CONFIG_WIFI)
     if (mwifi_open == 2) {
         mwifi_detail_show();
+        mset_scroll_to(lvt_set.cur);
         return;
     }
     if (mwifi_open == 1) {
         mwifi_settings_show();
+        mset_scroll_to(lvt_set.cur);
         return;
     }
 #endif
+    lvt_set.cur = mset.row < lvt_set.nrows ? lvt_set.row[mset.row] : 0xFF;
     for (r = 0; r < lvt_set.nrows; r++) {
         const sys_menu_item_t *it = lvt_set.it[r];
-        lv_obj_set_state(lvt_set.row[r], LV_STATE_CHECKED, r == mset.row);
+        mset_ent_t *e = &lvt_set.e[lvt_set.row[r]];
         if (!it)
             continue;
         {
             uint32_t v = it->get();
             if (v >= it->n_values)
                 v = 0;
-            lvt_text(lvt_set.val[r], it->n_values ? it->values[v] : "");
-            if (lvt_set.sw[r])
-                lv_obj_set_state(lvt_set.sw[r], LV_STATE_CHECKED, v != 0);
+            mset_cpy(e->val, sizeof e->val, it->n_values ? it->values[v] : "");
+            if (e->sw)
+                e->sw = v != 0 ? 2u : 1u;
         }
         if (r == mset.row)
             fi = it;
     }
+    if (lvt_set.cur != 0xFF)
+        mset_scroll_to(lvt_set.cur);
 #ifdef CONFIG_SYS_MENU_NETWORK
     if (mset.tab == SMTAB_NETWORK)
         mset_net_show();
@@ -648,7 +593,7 @@ static void mset_show(void)
     }
 #if defined(CONFIG_SYS_MENU_HARDWARE) && defined(CONFIG_WIFI)
     else if (mset.row == mwifi_settings_row && mwifi_settings_row != 0xFF) {
-        lvt_footer("", "", "OPEN " LV_SYMBOL_PLAY);
+        lvt_footer("", "", "OPEN >");
     }
 #endif
     else if (fi && fi->n_values > 1u) {
@@ -662,8 +607,100 @@ static void mset_show(void)
 static void mset_select(uint32_t row)
 {
     mset.row = (uint8_t)row;
-    if (row < lvt_set.nrows)
-        lv_obj_scroll_to_view(lvt_set.row[row], LV_ANIM_OFF);
+}
+
+/* ----------------------------------------------------------------- draw --- */
+static void mset_draw_tab_strip(int32_t oy)
+{
+    int32_t x = 4, sx = 0, t;
+    int32_t tx[SMTAB_COUNT], tw[SMTAB_COUNT];
+    for (t = 0; t < (int32_t)SMTAB_COUNT; t++) {
+        tx[t] = x;
+        tw[t] = 0;
+        if (!mset_tab_visible((uint32_t)t))
+            continue;
+        tw[t] = cv_text_width(&cv_font_10, SMTAB_NAME[t]) + 10;
+        x += tw[t] + 2;
+    }
+    if (tx[mset.tab] + tw[mset.tab] > (int32_t)CV_W - 4)
+        sx = tx[mset.tab] + tw[mset.tab] - ((int32_t)CV_W - 4);
+    for (t = 0; t < (int32_t)SMTAB_COUNT; t++) {
+        uint16_t bg = lvt_pal.bg;
+        if (!tw[t])
+            continue;
+        if (t == (int32_t)mset.tab) {
+            bg = cv_mix(lvt_pal.surf, lvt_pal.text, UI_RAISE_PCT);
+            cv_rrect(tx[t] - sx, oy + 1, tw[t], 18, 3, bg, lvt_pal.bg);
+        }
+        cv_text_draw(tx[t] - sx + 5, oy + 5, &cv_font_10,
+                     t == (int32_t)mset.tab ? lvt_pal.text : lvt_pal.dim, bg, SMTAB_NAME[t]);
+    }
+    lvt_rule_draw(oy + 20);
+}
+
+static void mset_draw_ent(const mset_ent_t *e, int32_t ey, int32_t oy, int sel)
+{
+    uint16_t bg = sel ? cv_mix(lvt_pal.surf, lvt_pal.text, UI_RAISE_PCT) : lvt_pal.bg;
+    int32_t y = ey + oy, vr = (int32_t)CV_W - 8;
+    if (e->kind == ME_RULE) {
+        lvt_rule_draw(y + MSET_H_RULE / 2);
+        return;
+    }
+    if (e->kind == ME_CAP) {
+        lvt_caption_draw(8, y + 2, e->name);
+        return;
+    }
+    if (sel)
+        cv_rrect(2, y, (int32_t)CV_W - 4, MSET_H_ROW, 4, bg, lvt_pal.bg);
+    if (e->sw) {
+        int32_t sx = vr - 30, on = e->sw == 2;
+        uint16_t tr = on ? 0x362bu : lvt_pal.line;
+        cv_rrect(sx, y + 3, 30, 14, 7, tr, bg);
+        if (!on)
+            cv_rrect(sx + 1, y + 4, 28, 12, 6, bg, tr);
+        int32_t tx = on ? sx + 17 : sx + 2;
+        if (on) {
+            cv_rrect(tx, y + 5, 10, 10, 5, 0xffffu, tr);
+        } else {
+            cv_rrect(tx, y + 5, 10, 10, 5, lvt_pal.line, bg);
+            cv_rrect(tx + 1, y + 6, 8, 8, 4, 0xffffu, lvt_pal.line);
+        }
+        vr = sx - 6;
+    }
+    if (e->pal) {
+        uint32_t k;
+        int32_t nw = cv_text_width(&cv_font_10, UI_PALETTES[lvt_pal.idx].name);
+        for (k = 0; k < 4u; k++)
+            cv_rrect(vr - nw - 6 - (int32_t)(4u - k) * 11, y + 6, 8, 8, 2, lvt_pal.trk_c[k], bg);
+        cv_text_aligned(vr - nw, y + 5, nw, &cv_font_10, lvt_pal.text, bg,
+                        UI_PALETTES[lvt_pal.idx].name, CV_ALIGN_RIGHT);
+    } else if (e->val[0] && !e->sw) {
+        int32_t vw = cv_text_width(&cv_font_10, e->val);
+        cv_text_aligned(vr - vw, y + 5, vw, &cv_font_10, e->vcol ? e->vcol : lvt_pal.text, bg,
+                        e->val, CV_ALIGN_RIGHT);
+    }
+    cv_text_draw(8, y + (e->small ? 5 : 3), e->small ? &cv_font_10 : &cv_font_14,
+                 sel ? lvt_pal.text : lvt_pal.dim, bg, e->name);
+}
+
+static void mset_draw(void)
+{
+    uint32_t s, i;
+    for (s = 0; s < 8u; s++) {
+        int32_t y0 = (int32_t)(s * CV_STRIP_H), ey = MSET_LIST_Y - lvt_set.scroll;
+        cv_begin(CV_W, CV_STRIP_H, lvt_pal.bg);
+        mset_draw_tab_strip(-y0);
+        for (i = 0; i < lvt_set.ne; i++) {
+            const mset_ent_t *e = &lvt_set.e[i];
+            int32_t h = mset_ent_h(e);
+            if (ey >= MSET_LIST_Y && ey + h > y0 && ey < y0 + (int32_t)CV_STRIP_H)
+                mset_draw_ent(e, ey, -y0, i == lvt_set.cur);
+            ey += h;
+        }
+        /* TODO(list.c canvas port): INSTR / OTA lists draw their rows from MSET_LIST_Y */
+        cv_blit(0, LVT_BODY_Y + s * CV_STRIP_H);
+        cv_swap_buf();
+    }
 }
 
 /* ------------------------------------------------------------- controls --- */
@@ -688,7 +725,6 @@ static void mset_step_value(int32_t dir)
         uint32_t n = UI_NPALETTES;
         lvt_pal_set((lvt_pal.idx + (dir > 0 ? 1u : n - 1u)) % n);
         lvt_pal_apply();
-        mset_theme_show();
         sys_settings.ui_pal = (uint8_t)lvt_pal_to_stored(lvt_pal.idx);
         sys_settings_dirty = 1;
         return;
@@ -728,8 +764,6 @@ static int settings_algo(int32_t clicks)
         if (dr < 0) dr = 0;
         if (dr >= (int32_t)mwifi_nrows) dr = (int32_t)(mwifi_nrows - 1u);
         mwifi_detail_row = (uint8_t)dr;
-        if ((uint32_t)dr < mwifi_nrows)
-            lv_obj_scroll_to_view(mwifi_rows[dr], LV_ANIM_OFF);
         return 1;
     }
     if (mwifi_open == 1) {
@@ -737,8 +771,6 @@ static int settings_algo(int32_t clicks)
         if (ar < 0) ar = 0;
         if (ar >= (int32_t)mwifi_nrows) ar = (int32_t)(mwifi_nrows - 1u);
         mwifi_ap_row = (uint8_t)ar;
-        if ((uint32_t)ar < mwifi_nrows)
-            lv_obj_scroll_to_view(mwifi_rows[ar], LV_ANIM_OFF);
         return 1;
     }
 #endif
@@ -853,42 +885,17 @@ static void settings_take_req(void)
 
 static void settings_enter(void)
 {
-    lv_obj_t *body = lvt_page_begin(), *l;
     uint32_t t;
 
-    lvt_set.tabs = lvt_box(body, LV_FLEX_FLOW_ROW);
-    lv_obj_set_height(lvt_set.tabs, 18);
-    lv_obj_set_style_pad_column(lvt_set.tabs, 2, 0);
-    lv_obj_set_scrollable(lvt_set.tabs, true);
-    lv_obj_set_scroll_dir(lvt_set.tabs, LV_DIR_HOR);
-    lv_obj_set_scrollbar_mode(lvt_set.tabs, LV_SCROLLBAR_MODE_OFF);
     mset.tab = SMTAB_COUNT;
     for (t = 0; t < SMTAB_COUNT; t++) {
-        lvt_set.tab[t] = 0;
         if (!mset_tab_visible(t))
             continue;
         if (mset.tab == SMTAB_COUNT)
             mset.tab = (uint8_t)t;      /* the first tab there is */
-        l = lv_label_create(lvt_set.tabs);
-        lv_label_set_text_static(l, SMTAB_NAME[t]);
-        lv_obj_add_style(l, &lvt_st_small, 0);
-        lv_obj_add_style(l, &lvt_st_dim, 0);
-        lv_obj_add_style(l, &lvt_st_row_sel, LV_STATE_CHECKED);
-        lv_obj_set_style_pad_hor(l, 4, 0);
-        lv_obj_set_style_pad_ver(l, 2, 0);
-        lv_obj_set_style_radius(l, 3, 0);
-        lvt_set.tab[t] = l;
     }
     if (mset.tab == SMTAB_COUNT)
         mset.tab = SMTAB_DISPLAY;
-    lvt_rule(body);
-
-    lvt_set.list = lvt_box(body, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_flex_grow(lvt_set.list, 1);
-    lv_obj_set_style_pad_row(lvt_set.list, 0, 0);
-    lv_obj_set_scrollable(lvt_set.list, true);
-    lv_obj_set_scroll_dir(lvt_set.list, LV_DIR_VER);
-    lv_obj_set_scrollbar_mode(lvt_set.list, LV_SCROLLBAR_MODE_AUTO);
 
     mset.row = 0;
     mset_build();
@@ -924,6 +931,7 @@ static const modd_page_t PAGE_SETTINGS = {
     .enter  = settings_enter,
     .leave  = settings_leave,
     .status = settings_status,
+    .draw   = mset_draw,
     .controls  = SETTINGS_CONTROLS,
     .ncontrols = 2,
     .button = settings_button,

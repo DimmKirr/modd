@@ -749,7 +749,7 @@ def load_nav_map(shell: str, root: Path | None = None) -> dict:
 
     shell_controls = shell_dir / "controls.c"
     if not shell_controls.is_file():
-        shell_controls = shell_dir / "lvgl_controls.c"
+        shell_controls = shell_dir / "controls.c"
     if shell_controls.is_file():
         tap_map, hold_map = _parse_controls_c(shell_controls)
     else:
@@ -1157,12 +1157,9 @@ def inject_hw_controls(md_path: Path, check: bool = False) -> bool:
 # ── CLI ─────────────────────────────────────────────────────────────────────
 
 def _find_pages_file(shell_dir: Path) -> Path | None:
-    """Return the pages registration file for a shell (pages.c or lvgl_pages.c)."""
-    for name in ("pages.c", "lvgl_pages.c"):
-        p = shell_dir / name
-        if p.is_file():
-            return p
-    return None
+    """Return the pages registration file for a shell."""
+    p = shell_dir / "pages.c"
+    return p if p.is_file() else None
 
 
 def _page_source_dirs(shell_dir: Path) -> list[Path]:

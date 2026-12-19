@@ -10,12 +10,15 @@ static void lvt_tools_show(void)
     lvt_card_set(3, "", "", "", lvt_pal.dim, -1);
 }
 
+static void lvt_tools_draw(void)
+{
+    lvt_cards_draw();
+    lvt_body_fill(LVT_BODY_Y + LVT_CARDS_H, LVT_BODY_H - LVT_CARDS_H);
+}
+
 static void lvt_tools_enter(void)
 {
-    lv_obj_t *body = lvt_page_begin();
-    lvt_cards(body);
     lvt_footer("", "TOOLS", "");
-    lvt_tools_show();
 }
 
 static int tools_clrseq_action(int32_t clicks)
@@ -45,6 +48,7 @@ static const ctl_slot_t TOOLS_CONTROLS[] = {
 static const modd_page_t PAGE_TOOLS = {
     .name = "TOOLS", .title = "Tools", .view = VIEW_SAVE, .flags = 0,
     .enter = lvt_tools_enter, .status = lvt_tools_show,
+    .draw = lvt_tools_draw,
     .controls = TOOLS_CONTROLS, .ncontrols = 2,
     .help_text = "K1  Clear sequences\nK2  Init sound",
 };

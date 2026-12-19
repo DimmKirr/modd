@@ -6,19 +6,22 @@ static void lvt_user_show(void)
 {
     char b[8];
     int32_t s = modd_gp(G_SLOT);
-    lv_snprintf(b, sizeof b, "%d", (int)s);
+    cv_snprintf(b, sizeof b, "%d", (int)s);
     lvt_card_set(0, "SLOT", b, "", lvt_pal.primary, s * 1000 / 127);
     lvt_card_set(1, "LOAD", up_used((uint32_t)s) ? "USED" : "FREE", "", lvt_pal.primary, -1);
     lvt_card_set(2, "ERASE", "", "", lvt_pal.dim, -1);
     lvt_card_set(3, "SAVE", "", "", lvt_pal.dim, -1);
 }
 
+static void lvt_user_draw(void)
+{
+    lvt_cards_draw();
+    lvt_body_fill(LVT_BODY_Y + LVT_CARDS_H, LVT_BODY_H - LVT_CARDS_H);
+}
+
 static void lvt_user_enter(void)
 {
-    lv_obj_t *body = lvt_page_begin();
-    lvt_cards(body);
     lvt_footer("", "USER", "");
-    lvt_user_show();
 }
 
 static int user_load_action(int32_t clicks)
@@ -52,6 +55,7 @@ static const ctl_slot_t USER_CONTROLS[] = {
 static const modd_page_t PAGE_USER = {
     .name = "USER", .title = "User", .view = VIEW_SAVE, .flags = 0,
     .enter = lvt_user_enter, .status = lvt_user_show,
+    .draw = lvt_user_draw,
     .controls = USER_CONTROLS, .ncontrols = 4,
     .help_text = "K1  Slot\nK2  Load\nK3  Erase\nK4  Save",
 };

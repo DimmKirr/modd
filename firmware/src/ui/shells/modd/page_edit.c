@@ -3,8 +3,8 @@
 /* EDIT: engine-specific parameters E0..E7. */
 
 static struct {
-    lv_obj_t *eng_name, *eng_detail;
-    lv_obj_t *elbl[4], *eval[4];
+    char eng_name[24];
+    char elbl[4][4], eval[4][8];
 } lvt_edit;
 
 static void lvt_edit_show(void)
@@ -15,52 +15,51 @@ static void lvt_edit_show(void)
     edit_read(&d);
 
     for (k = 0; k < 4u; k++) {
-        lv_snprintf(b, sizeof b, "E%u", (unsigned)k);
-        lvt_card_set(k, b, "", "", lvt_pal.primary, -1);
-        lv_snprintf(b, sizeof b, "%d", (int)d.e[k]);
-        lvt_text(lvt_card[k].value, b);
+        cv_snprintf(b, sizeof b, "E%u", (unsigned)k);
+        {
+            char v[8];
+            cv_snprintf(v, sizeof v, "%d", (int)d.e[k]);
+            lvt_card_set(k, b, v, "", lvt_pal.primary, -1);
+        }
     }
 
-    lv_snprintf(b, sizeof b, "P%02u %s", (unsigned)(d.preset % 100u), d.engine_name);
-    lvt_text(lvt_edit.eng_name, b);
+    cv_snprintf(lvt_edit.eng_name, sizeof lvt_edit.eng_name, "P%02u %s",
+                (unsigned)(d.preset % 100u), d.engine_name);
 
     for (k = 0; k < 4u; k++) {
-        lv_snprintf(b, sizeof b, "E%u", (unsigned)(k + 4u));
-        lvt_text(lvt_edit.elbl[k], b);
-        lv_snprintf(b, sizeof b, "%d", (int)d.e[k + 4]);
-        lvt_text(lvt_edit.eval[k], b);
+        cv_snprintf(lvt_edit.elbl[k], sizeof lvt_edit.elbl[k], "E%u", (unsigned)(k + 4u));
+        cv_snprintf(lvt_edit.eval[k], sizeof lvt_edit.eval[k], "%d", (int)d.e[k + 4]);
     }
 }
 
+static void lvt_edit_strip(int32_t y0)
+{
+    int32_t by = (int32_t)(LVT_BODY_Y + LVT_CARDS_H) - y0;
+    uint32_t k;
+    cv_text_draw(8, by + 4, &cv_font_14, lvt_pal.text, lvt_pal.bg, lvt_edit.eng_name);
+    cv_rect(0, by + 26, (int32_t)CV_W, 1, lvt_pal.line);
+    for (k = 0; k < 4u; k++) {
+        int32_t ry = by + 34 + (int32_t)k * 20;
+        cv_text_draw(8, ry, &cv_font_10, lvt_pal.mid, lvt_pal.bg, lvt_edit.elbl[k]);
+        cv_text_draw(38, ry, &cv_font_10, lvt_pal.text, lvt_pal.bg, lvt_edit.eval[k]);
+    }
+}
+
+static void lvt_edit_draw(void)
+{
+    uint32_t y;
+    lvt_cards_draw();
+    for (y = LVT_BODY_Y + LVT_CARDS_H; y < LVT_FOOT_Y; y += CV_STRIP_H) {
+        cv_begin(CV_W, CV_STRIP_H, lvt_pal.bg);
+        lvt_edit_strip((int32_t)y);
+        cv_blit(0, y);
+        cv_swap_buf();
+    }
+}
+
+
 static void lvt_edit_enter(void)
 {
-    lv_obj_t *body = lvt_page_begin(), *panel, *row;
-    uint32_t k;
-
-    lvt_cards(body);
-    panel = lvt_panel(body);
-
-    lvt_edit.eng_name = lv_label_create(panel);
-    lv_obj_add_style(lvt_edit.eng_name, &lvt_st_theme, 0);
-    lv_label_set_text_static(lvt_edit.eng_name, "");
-
-    lvt_rule(panel);
-
-    for (k = 0; k < 4u; k++) {
-        row = lvt_box(panel, LV_FLEX_FLOW_ROW);
-        lv_obj_set_style_pad_column(row, 6, 0);
-
-        lvt_edit.elbl[k] = lv_label_create(row);
-        lv_obj_add_style(lvt_edit.elbl[k], &lvt_st_small, 0);
-        lv_obj_add_style(lvt_edit.elbl[k], &lvt_st_mid, 0);
-        lv_obj_set_width(lvt_edit.elbl[k], 24);
-        lv_label_set_text_static(lvt_edit.elbl[k], "");
-
-        lvt_edit.eval[k] = lv_label_create(row);
-        lv_obj_add_style(lvt_edit.eval[k], &lvt_st_small, 0);
-        lv_label_set_text_static(lvt_edit.eval[k], "");
-    }
-
     lvt_footer("", "EDIT", "");
     lvt_edit_show();
 }
@@ -79,6 +78,7 @@ static const modd_page_t PAGE_EDIT = {
     .flags     = 0,
     .enter     = lvt_edit_enter,
     .status    = lvt_edit_show,
+    .draw      = lvt_edit_draw,
     .controls  = EDIT_CONTROLS,
     .ncontrols = 4,
     .help_text = "K1-K4  Engine params E0-E3",

@@ -78,6 +78,22 @@ def _find_fm1_live() -> Path | None:
     return None
 
 
+_fm1_live_help_cache: str | None = None
+
+def _fm1_live_help(fm1_live: Path) -> str:
+    global _fm1_live_help_cache
+    if _fm1_live_help_cache is None:
+        r = subprocess.run([str(fm1_live), '--help'], capture_output=True, text=True, timeout=5)
+        _fm1_live_help_cache = r.stdout + r.stderr
+    return _fm1_live_help_cache
+
+def _fm1_live_supports_wifi(fm1_live: Path) -> bool:
+    return '--wifi' in _fm1_live_help(fm1_live)
+
+def _fm1_live_supports_disk_image(fm1_live: Path) -> bool:
+    return '--disk-image' in _fm1_live_help(fm1_live)
+
+
 def _build_firmware_defconfig(defconfig: str, build: bool = True) -> Path:
     """Build a specific defconfig and return the .fwsc path.
 
@@ -160,18 +176,16 @@ def _shot(fm1_live: Path, fwsc: Path, keys: str, ms: int,
     (run_dir / 'work').mkdir()
     cmd = [str(fm1_live), '--fwsc', str(fwsc.resolve()), '--lcd-only', '--shot', str(ms)]
     cmd += fm1_paths.flash_size_args(fwsc)   # the build's flash map may need a larger chip
-    usb_parts = []
+    has_disk = disk_image and _fm1_live_supports_disk_image(fm1_live)
     if net and not wifi:
-        usb_parts.append('ethernet')
-    if disk_image:
-        usb_parts.append('disk')
-    if usb_parts:
-        cmd += ['--usb', ','.join(usb_parts)]
+        cmd += ['--usb-mode', 'ethernet']
+    elif has_disk:
+        cmd += ['--usb']
     if wifi:
         cmd += ['--wifi', 'oss']
     if net or wifi:
         cmd += ['--net', 'internet']
-    if disk_image:
+    if has_disk:
         cmd += ['--disk-image', str(disk_image.resolve())]
     r = subprocess.run(cmd, capture_output=True, text=True,
                        cwd=str(run_dir), timeout=600, env=env)
@@ -240,17 +254,22 @@ def _capture_live(fm1_live: Path, fwsc: Path, out_dir: Path,
             idx += 1
 
         # --- SETTINGS NET over WiFi (oss driver, no USB ethernet) ---
-        print('    settings NET (WiFi)...')
-        net_tab_i = SETTINGS_TABS.index('NET')
-        keys = _hold_keys('HOME', 25000)
-        enc_clicks = ','.join(
-            f'{26500 + i * 300}:e0:+1' for i in range(net_tab_i))
-        if enc_clicks:
-            keys += ',' + enc_clicks
-        shot_ms = 26500 + net_tab_i * 300 + 500
-        ppm = _shot(fm1_live, fwsc, keys, shot_ms, work, wifi=True)
-        _ppm_to_png(ppm, out_dir / f'{idx:02d}_settings_net_wifi.png')
-        idx += 1
+        # fm1-live gained --wifi in a later version; skip when unavailable.
+        if _fm1_live_supports_wifi(fm1_live):
+            print('    settings NET (WiFi)...')
+            net_tab_i = SETTINGS_TABS.index('NET')
+            keys = _hold_keys('HOME', 25000)
+            enc_clicks = ','.join(
+                f'{26500 + i * 300}:e0:+1' for i in range(net_tab_i))
+            if enc_clicks:
+                keys += ',' + enc_clicks
+            shot_ms = 26500 + net_tab_i * 300 + 500
+            ppm = _shot(fm1_live, fwsc, keys, shot_ms, work, wifi=True)
+            _ppm_to_png(ppm, out_dir / f'{idx:02d}_settings_net_wifi.png')
+            idx += 1
+        else:
+            print('    settings NET (WiFi)... skipped (fm1-live lacks --wifi)')
+
 
         # --- PALETTES: settings DISPLAY tab with each palette selected ---
         # OCT+ cycles the THEME value; screenshot the settings page to show

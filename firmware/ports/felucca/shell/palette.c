@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Dmitry Kireev (@DimmKirr)
-/* Felucca palettes for the LVGL skin (CONFIG_UI_SKIN_FELUCCA).
+/* Felucca palettes for the canvas renderer (CONFIG_UI_SKIN_FELUCCA).
  *
  * Macros (count, percentages, stored-id tag, migrate table) come from the
  * upstream generated header via #include. The colour array uses modd's
@@ -51,19 +51,19 @@ static struct {
     uint8_t    idx;
     uint8_t    trk;
     uint8_t    light;
-    lv_color_t bg, surf, text, accent, primary, mid, dim, line, rec;
-    lv_color_t trk_c[4];
+    uint16_t   bg, surf, text, accent, primary, mid, dim, line, rec;
+    uint16_t   trk_c[4];
 } lvt_pal;
 
-static lv_color_t lvt_c565(uint32_t c)
+static uint16_t lvt_mix16(uint16_t a, uint16_t b, uint32_t pct)
 {
-    uint32_t r = (c >> 11) & 31u, g = (c >> 5) & 63u, b = c & 31u;
-    return lv_color_make((uint8_t)(r * 255u / 31u), (uint8_t)(g * 255u / 63u), (uint8_t)(b * 255u / 31u));
+    return cv_mix(a, b, (int32_t)pct);
 }
 
-static lv_color_t lvt_mix(lv_color_t a, lv_color_t b, uint32_t pct)
+static uint32_t lvt_luma16(uint16_t c)
 {
-    return lv_color_mix(b, a, (uint8_t)(pct * 255u / 100u));
+    uint32_t r = (c >> 11) & 31u, g = (c >> 5) & 63u, b = c & 31u;
+    return (r * 255u / 31u * 54u + g * 255u / 63u * 183u + b * 255u / 31u * 19u) >> 8;
 }
 
 static void lvt_pal_set(uint32_t i)
@@ -71,18 +71,25 @@ static void lvt_pal_set(uint32_t i)
     const ui_pal_t *p = &UI_PALETTES[i < UI_NPALETTES ? i : UI_DEFAULT_INDEX];
     uint32_t k;
     lvt_pal.idx = (uint8_t)(p - UI_PALETTES);
-    lvt_pal.bg = lvt_c565(p->bg);
-    lvt_pal.text = lvt_c565(p->text);
-    lvt_pal.accent = lvt_c565(p->accent);
-    lvt_pal.surf = lvt_mix(lvt_pal.bg, lvt_c565(p->trkc[0]), UI_SURF_PCT);
+    lvt_pal.bg = p->bg;
+    lvt_pal.text = p->text;
+    lvt_pal.accent = p->accent;
+    lvt_pal.surf = lvt_mix16(lvt_pal.bg, p->trkc[0], UI_SURF_PCT);
     for (k = 0; k < 4u; k++)
-        lvt_pal.trk_c[k] = lvt_c565(p->trkc[k]);
-    lvt_pal.mid = lvt_mix(lvt_pal.bg, lvt_pal.text, UI_MID_PCT);
-    lvt_pal.dim = lvt_mix(lvt_pal.bg, lvt_pal.text, UI_DIM_PCT);
-    lvt_pal.line = lvt_mix(lvt_pal.bg, lvt_pal.text, UI_LINE_PCTS[lvt_pal.idx]);
-    lvt_pal.light = lv_color_luminance(lvt_pal.bg) > 128u;
-    lvt_pal.rec = lvt_c565(lvt_pal.light ? UI_REC_LIGHT : UI_REC_DARK);
+        lvt_pal.trk_c[k] = p->trkc[k];
+    lvt_pal.mid = lvt_mix16(lvt_pal.bg, lvt_pal.text, UI_MID_PCT);
+    lvt_pal.dim = lvt_mix16(lvt_pal.bg, lvt_pal.text, UI_DIM_PCT);
+    lvt_pal.line = lvt_mix16(lvt_pal.bg, lvt_pal.text, UI_LINE_PCTS[lvt_pal.idx]);
+    lvt_pal.light = lvt_luma16(lvt_pal.bg) > 128u;
+    lvt_pal.rec = lvt_pal.light ? UI_REC_LIGHT : UI_REC_DARK;
     lvt_pal.primary = lvt_pal.trk_c[lvt_pal.trk & 3u];
+    cv_pal_gen++;
+}
+
+static void lvt_pal_apply(void)
+{
+    lvt_pal.primary = lvt_pal.trk_c[lvt_pal.trk & 3u];
+    cv_pal_gen++;
 }
 
 static uint32_t lvt_pal_from_stored(uint32_t v)

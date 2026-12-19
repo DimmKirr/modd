@@ -15,12 +15,15 @@ static void lvt_select_mode_show(void)
     (void)b;
 }
 
+static void lvt_select_mode_draw(void)
+{
+    lvt_cards_draw();
+    lvt_body_fill(LVT_BODY_Y + LVT_CARDS_H, LVT_BODY_H - LVT_CARDS_H);
+}
+
 static void lvt_select_mode_enter(void)
 {
-    lv_obj_t *body = lvt_page_begin();
-    lvt_cards(body);
     lvt_footer("", "SELECT", "");
-    lvt_select_mode_show();
 }
 
 static int lvt_select_mode_k1(int32_t clicks)
@@ -46,6 +49,7 @@ static const modd_page_t PAGE_SELECT_MODE = {
     .flags  = 0,
     .enter  = lvt_select_mode_enter,
     .status = lvt_select_mode_show,
+    .draw = lvt_select_mode_draw,
     .controls  = SELECT_MODE_CONTROLS,
     .ncontrols = 1,
     .help_text = "K1  Select mode",

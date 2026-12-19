@@ -7,7 +7,7 @@ static void lvt_presets_show(void)
     track_t *t = modd_trk(modd_sel());
     const engine_t *e = lvt_cur_engine();
     char b[8];
-    lv_snprintf(b, sizeof b, "%d", (int)t->preset);
+    cv_snprintf(b, sizeof b, "%d", (int)t->preset);
     lvt_card_set(0, "PRESET", b, "", lvt_pal.primary,
                  e && e->npresets > 1 ? t->preset * 1000 / (e->npresets - 1) : -1);
     lvt_card_set(1, "ENGINE", e && e->name ? e->name : "---", "", lvt_pal.primary, -1);
@@ -15,12 +15,15 @@ static void lvt_presets_show(void)
     lvt_card_set(3, "", "", "", lvt_pal.dim, -1);
 }
 
+static void lvt_presets_draw(void)
+{
+    lvt_cards_draw();
+    lvt_body_fill(LVT_BODY_Y + LVT_CARDS_H, LVT_BODY_H - LVT_CARDS_H);
+}
+
 static void lvt_presets_enter(void)
 {
-    lv_obj_t *body = lvt_page_begin();
-    lvt_cards(body);
     lvt_footer("", "PRESETS", "");
-    lvt_presets_show();
 }
 
 static int presets_action(int32_t clicks)
@@ -53,6 +56,7 @@ static const ctl_slot_t PRESETS_CONTROLS[] = {
 static const modd_page_t PAGE_PRESETS = {
     .name = "PRESETS", .title = "Presets", .view = VIEW_SAVE, .flags = 0,
     .enter = lvt_presets_enter, .status = lvt_presets_show,
+    .draw = lvt_presets_draw,
     .controls = PRESETS_CONTROLS, .ncontrols = PRESETS_NCONTROLS,
     .help_text = "K1  Browse presets",
 };

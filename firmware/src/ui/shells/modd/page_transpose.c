@@ -7,19 +7,22 @@ static void lvt_transpose_show(void)
 {
     char b[12];
     int32_t t = modd_tpi(modd_sel(), P_TRANS);
-    lv_snprintf(b, sizeof b, "%+d", (int)t);
+    cv_snprintf(b, sizeof b, "%+d", (int)t);
     lvt_card_set(0, "TRN", b, "st", lvt_pal.primary, (t + 24) * 1000 / 48);
     lvt_card_set(1, "---", "---", "", lvt_pal.dim, -1);
     lvt_card_set(2, "---", "---", "", lvt_pal.dim, -1);
     lvt_card_set(3, "---", "---", "", lvt_pal.dim, -1);
 }
 
+static void lvt_transpose_draw(void)
+{
+    lvt_cards_draw();
+    lvt_body_fill(LVT_BODY_Y + LVT_CARDS_H, LVT_BODY_H - LVT_CARDS_H);
+}
+
 static void lvt_transpose_enter(void)
 {
-    lv_obj_t *body = lvt_page_begin();
-    lvt_cards(body);
     lvt_footer("", "TRANSPOSE", "");
-    lvt_transpose_show();
 }
 
 static const ctl_slot_t TRANSPOSE_CONTROLS[] = {
@@ -33,6 +36,7 @@ static const modd_page_t PAGE_TRANSPOSE = {
     .flags     = 0,
     .enter     = lvt_transpose_enter,
     .status    = lvt_transpose_show,
+    .draw = lvt_transpose_draw,
     .controls  = TRANSPOSE_CONTROLS,
     .ncontrols = 1,
     .help_text = "K1  Transpose",

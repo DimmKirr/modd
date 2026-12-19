@@ -6,7 +6,7 @@
  * D_LLM, D_LLM_GEN.
  *
  * Included AFTER api_ctl.c (needs nav_pages, api_page_goto, api_tap,
- * modd_pg_read, modd_sel, ENGINES, lcd_shadow, lv_refr_now).
+ * modd_pg_read, modd_sel, ENGINES, lcd_shadow, nav_dirty).
  * debug_dap.c (included earlier) forward-declares dbg_rpc_dispatch()
  * and calls it from its default case. */
 
@@ -256,8 +256,7 @@ static int dbg_rpc_dispatch(uint32_t cmd, uint32_t seq,
         uint32_t total = LCDFB_W * LCDFB_H * 2u;
         uint32_t chunk, i;
         if (off == 0) {
-            lv_obj_invalidate(lv_screen_active());
-            lv_refr_now(NULL);
+            nav_dirty = 1;
             lcdfb_frozen = 1;
         }
         if (off >= total) {
@@ -276,49 +275,11 @@ static int dbg_rpc_dispatch(uint32_t cmd, uint32_t seq,
         dbg_reply(cmd, seq, lb, 1u + chunk);
         return 1;
     }
-#elif defined(CONFIG_UI_SHELL_MODD) && defined(CONFIG_RPC)
-    /* Strip-based screenshot: renders one 24-row LVGL strip at a time
-     * into a small static buffer (~11.5 KB). No shadow framebuffer needed.
-     * The host reads 256-byte chunks sequentially; when the offset crosses
-     * a strip boundary we re-render that strip via flush-callback capture. */
-    case DBG_D_LCD_META: {
-        static uint8_t mb[12];
-        uint32_t sz = LVT_W * LVT_H * 2u;
-        mb[0] = DBG_D_OK;
-        mb[1] = (uint8_t)(LVT_W);        mb[2] = (uint8_t)(LVT_W >> 8);
-        mb[3] = (uint8_t)(LVT_H);        mb[4] = (uint8_t)(LVT_H >> 8);
-        mb[5] = 0x01;
-        dbg_wr32(mb + 6, sz);
-        shot_cur_strip = -1;
-        dbg_reply(cmd, seq, mb, 10);
-        return 1;
-    }
-    case DBG_D_LCD: {
-        static uint8_t lb[260];
-        uint32_t off = len >= 4u ? dbg_rd32(dec) : 0;
-        uint32_t total = LVT_W * LVT_H * 2u;
-        uint32_t strip, strip_off, chunk, i;
-        if (off >= total) {
-            shot_cur_strip = -1;
-            lb[0] = DBG_D_OK;
-            dbg_reply(cmd, seq, lb, 1);
-            return 1;
-        }
-        strip = off / SHOT_STRIP_BYTES;
-        if ((int32_t)strip != shot_cur_strip)
-            shot_render_strip(strip);
-        strip_off = off - strip * SHOT_STRIP_BYTES;
-        chunk = SHOT_STRIP_BYTES - strip_off;
-        if (chunk > total - off)
-            chunk = total - off;
-        if (chunk > 256u) chunk = 256u;
-        lb[0] = DBG_D_OK;
-        for (i = 0; i < chunk; i++)
-            lb[1 + i] = shot_buf[strip_off + i];
-        dbg_reply(cmd, seq, lb, 1u + chunk);
-        return 1;
-    }
 #endif
+    /* TODO: strip-based SysEx screenshot for hardware builds (no shadow
+     * framebuffer). Needs cv_render_strip() implementation in canvas.c
+     * and shot_buf / SHOT_STRIP_BYTES glue here. Until then, hardware
+     * screenshots use the SysEx proxy (/api/screenshot over USB-MIDI). */
 
     case DBG_D_PAGES: {
         static uint8_t pagesb[257];

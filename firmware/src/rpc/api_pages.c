@@ -258,16 +258,16 @@ static void api_page_common(struct rpc_tx *tx)
             return;
         }
     }
-    if (!lvt_card[0].label)         /* a page without cards (lvt_page_begin clears them) */
+    if (!lvt_card[0].label[0])      /* a page without cards (lvt_page_begin clears them) */
         return;
     rpc_tx_char(tx, ',');
     rpc_tx_raw(tx, "\"cards\":[");
     for (k = 0; k < 4u; k++) {
         if (k) rpc_tx_char(tx, ',');
         rpc_tx_raw(tx, "{");
-        rpc_tx_key_str(tx, "label", lv_label_get_text(lvt_card[k].label));
+        rpc_tx_key_str(tx, "label", lvt_card[k].label);
         rpc_tx_char(tx, ',');
-        rpc_tx_key_str(tx, "value", lv_label_get_text(lvt_card[k].value));
+        rpc_tx_key_str(tx, "value", lvt_card[k].value);
         rpc_tx_raw(tx, "}");
     }
     rpc_tx_char(tx, ']');
@@ -432,9 +432,9 @@ static void api_page_clock_json(struct rpc_tx *tx)
  * while the UI task is inside a flash read: the scheduler switches tasks in there) */
 static const char *api_card_text(uint32_t k)
 {
-    if (api_page_idx != nav_cur || !lvt_card[0].label)
+    if (api_page_idx != nav_cur || !lvt_card[0].label[0])
         return 0;
-    return lv_label_get_text(lvt_card[k].value);
+    return lvt_card[k].value;
 }
 
 static void api_page_user_json(struct rpc_tx *tx)      /* a slot of the user presets */

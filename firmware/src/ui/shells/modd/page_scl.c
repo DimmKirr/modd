@@ -16,9 +16,7 @@ static const char *const SCL_SCALE_NAMES[] = {
 };
 #define SCL_SCALE_COUNT 12
 
-static struct {
-    lv_obj_t *desc;
-} lvt_scl;
+static char lvt_scl_desc[16];
 
 static void lvt_scl_show(void)
 {
@@ -33,28 +31,36 @@ static void lvt_scl_show(void)
     si = (uint32_t)d.scale < SCL_SCALE_COUNT ? (uint32_t)d.scale : 0;
     lvt_card_set(1, "SCALE", SCL_SCALE_NAMES[si], "", lvt_pal.primary, -1);
 
-    lv_snprintf(b, sizeof b, "%s%d", d.octave > 0 ? "+" : "", (int)d.octave);
+    cv_snprintf(b, sizeof b, "%s%d", d.octave > 0 ? "+" : "", (int)d.octave);
     lvt_card_set(2, "OCT", b, "", lvt_pal.primary, -1);
 
-    lv_snprintf(b, sizeof b, "%d", (int)d.transpose);
+    cv_snprintf(b, sizeof b, "%d", (int)d.transpose);
     lvt_card_set(3, "TRANS", b, "st", lvt_pal.primary, -1);
 
-    lv_snprintf(b, sizeof b, "%s %s", SCL_NOTE_NAMES[ri], SCL_SCALE_NAMES[si]);
-    lvt_text(lvt_scl.desc, b);
+    cv_snprintf(b, sizeof b, "%s %s", SCL_NOTE_NAMES[ri], SCL_SCALE_NAMES[si]);
+    cv_snprintf(lvt_scl_desc, sizeof lvt_scl_desc, "%s", b);
+}
+
+static void lvt_scl_strip(int32_t y0)
+{
+    cv_text_draw(8, (int32_t)(LVT_BODY_Y + LVT_CARDS_H) + 20 - y0, &cv_font_20,
+                 lvt_pal.primary, lvt_pal.bg, lvt_scl_desc);
+}
+
+static void lvt_scl_draw(void)
+{
+    uint32_t y;
+    lvt_cards_draw();
+    for (y = LVT_BODY_Y + LVT_CARDS_H; y < LVT_FOOT_Y; y += CV_STRIP_H) {
+        cv_begin(CV_W, CV_STRIP_H, lvt_pal.bg);
+        lvt_scl_strip((int32_t)y);
+        cv_blit(0, y);
+        cv_swap_buf();
+    }
 }
 
 static void lvt_scl_enter(void)
 {
-    lv_obj_t *body = lvt_page_begin(), *panel;
-    lvt_cards(body);
-    panel = lvt_panel(body);
-
-    lvt_scl.desc = lv_label_create(panel);
-    lv_obj_add_style(lvt_scl.desc, &lvt_st_theme, 0);
-    lv_obj_set_style_text_font(lvt_scl.desc, &modd_font_20, 0);
-    lv_obj_set_style_margin_top(lvt_scl.desc, 20, 0);
-    lv_label_set_text_static(lvt_scl.desc, "");
-
     lvt_footer("", "SCL", "");
     lvt_scl_show();
 }
@@ -73,6 +79,7 @@ static const modd_page_t PAGE_SCL = {
     .flags     = 0,
     .enter     = lvt_scl_enter,
     .status    = lvt_scl_show,
+    .draw      = lvt_scl_draw,
     .controls  = SCL_CONTROLS,
     .ncontrols = 4,
     .help_text = "K1  Root note\nK2  Scale\nK3  Octave\nK4  Transpose",

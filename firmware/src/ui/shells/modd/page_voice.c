@@ -12,23 +12,25 @@ static void lvt_voice_show(void)
     char b[8];
     voice_read(&d);
 
-    lv_snprintf(b, sizeof b, "%d", (int)d.voices);
+    cv_snprintf(b, sizeof b, "%d", (int)d.voices);
     lvt_card_set(0, "VCE", b, "", lvt_pal.primary, -1);
-    lv_snprintf(b, sizeof b, "%d", (int)d.hold);
+    cv_snprintf(b, sizeof b, "%d", (int)d.hold);
     lvt_card_set(1, "HOLD", b, "", lvt_pal.primary, -1);
-    lv_snprintf(b, sizeof b, "%d", (int)d.glide);
+    cv_snprintf(b, sizeof b, "%d", (int)d.glide);
     lvt_card_set(2, "GLD", b, "ms", lvt_pal.primary, d.glide * 10);
-    lv_snprintf(b, sizeof b, "%d", (int)d.unison);
+    cv_snprintf(b, sizeof b, "%d", (int)d.unison);
     lvt_card_set(3, "UNI", b, "", lvt_pal.primary, -1);
+}
+
+static void lvt_voice_draw(void)
+{
+    lvt_cards_draw();
+    lvt_body_fill(LVT_BODY_Y + LVT_CARDS_H, LVT_BODY_H - LVT_CARDS_H);
 }
 
 static void lvt_voice_enter(void)
 {
-    lv_obj_t *body = lvt_page_begin();
-    lvt_cards(body);
-    lvt_panel(body);
     lvt_footer("", "VOICE", "");
-    lvt_voice_show();
 }
 
 static const ctl_slot_t VOICE_CONTROLS[] = {
@@ -45,6 +47,7 @@ static const modd_page_t PAGE_VOICE = {
     .flags     = 0,
     .enter     = lvt_voice_enter,
     .status    = lvt_voice_show,
+    .draw = lvt_voice_draw,
     .controls  = VOICE_CONTROLS,
     .ncontrols = 4,
     .help_text = "K1  Mono / Poly\nK2  Hold\nK3  Glide\nK4  Unison",

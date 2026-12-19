@@ -460,8 +460,8 @@ static uint8_t modd_lights = 3; /* LIGHTS_HIGH default; SYS_MENU overrides from 
 #if defined(CONFIG_UI_SHELL_MODD)
 #define UI_SHELL 1
 #endif
-/* LVGL may be called from the UI task only: a page change asked for by another task
- * (the REST API) waits for the shell's next draw (ui_nav.c nav_request). */
+/* The UI renderer may be called from the UI task only: a page change asked for by
+ * another task (the REST API) waits for the shell's next draw (ui_nav.c nav_request). */
 #if defined(CONFIG_UI_SHELL_MODD)
 #define UI_NAV_DEFERRED 1
 #endif
@@ -1005,10 +1005,14 @@ static uint8_t hints_visible;                   /* GLO tap badge overlay (chrome
 #include "ui/page_data.c"             /* what pages show, for the shell and the REST API */
 #endif
 
+#ifndef NULL
+#define NULL ((void *)0)
+#endif
+
 #if defined(CONFIG_UI_SHELL_MELODEE)
 #include "../ports/melodee/shell/shell.c"
 #elif defined(CONFIG_UI_SKIN_FELUCCA)
-#include "felucca/shell/lvgl_ui.c"
+#include "felucca/shell/ui.c"
 #elif defined(CONFIG_UI_SHELL_MODD)
 #include "ui/shells/modd/ui.c"
 #else
@@ -1672,9 +1676,9 @@ static void fm1_main(void)
     }
     {
 #if defined(CONFIG_UI_SHELL_MODD)
-        /* LVGL lays out and draws through nested calls: its manual asks for more than
-           2 kB of stack and recommends 8 kB. Measured over every page with a list open:
-           7,180 bytes (the DEBUG page shows the figure). */
+        /* The canvas renderer and page draw callbacks need stack for nested calls.
+           Measured over every page with a list open: 7,180 bytes (the DEBUG page
+           shows the figure). */
         static uint32_t ui_stack[3072] __attribute__((section(".pool")));
 #else
         static uint32_t ui_stack[640] __attribute__((section(".pool")));

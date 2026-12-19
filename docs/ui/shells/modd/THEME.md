@@ -25,9 +25,9 @@ Regenerate: `task docs:themes:ui:screenshots`
 <!-- shell-gallery:start -->
 ## Pages
 
-| Home | Demo | Log |
-|:----:|:----:|:----:|
-| ![Home](screenshots/home.png) | ![Demo](screenshots/demo.png) | ![Log](screenshots/log.png) |
+| Home | Weather | Demo | Files | Disk | Log |
+|:----:|:----:|:----:|:----:|:----:|:----:|
+| ![Home](screenshots/home.png) | ![Weather](screenshots/wx.png) | ![Demo](screenshots/demo.png) | ![Files](screenshots/files.png) | ![Disk](screenshots/disk.png) | ![Log](screenshots/log.png) |
 
 ## Settings
 

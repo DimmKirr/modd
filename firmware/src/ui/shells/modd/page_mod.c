@@ -17,16 +17,19 @@ static void lvt_mod_show(void)
     lvt_card_set(0, "SLOT", s, "", lvt_pal.primary, -1);
     lvt_card_set(1, "SRC", modd_mod_src_name((uint32_t)modd_tpi(sel, P_M1SRC + base)), "", lvt_pal.primary, -1);
     lvt_card_set(2, "DST", modd_mod_dst_name(modd_trk(sel), (uint32_t)modd_tpi(sel, P_M1DST + base)), "", lvt_pal.primary, -1);
-    lv_snprintf(b, sizeof b, "%+d", (int)amt);
+    cv_snprintf(b, sizeof b, "%+d", (int)amt);
     lvt_card_set(3, "AMT", b, "", lvt_pal.primary, (amt + 64) * 1000 / 127);
+}
+
+static void lvt_mod_draw(void)
+{
+    lvt_cards_draw();
+    lvt_body_fill(LVT_BODY_Y + LVT_CARDS_H, LVT_BODY_H - LVT_CARDS_H);
 }
 
 static void lvt_mod_enter(void)
 {
-    lv_obj_t *body = lvt_page_begin();
-    lvt_cards(body);
     lvt_footer("", "MOD", "");
-    lvt_mod_show();
 }
 
 static int mod_edit(uint32_t pid_base, int32_t clicks, int16_t mn, int16_t mx)
@@ -69,6 +72,7 @@ static const modd_page_t PAGE_MOD = {
     .flags  = 0,
     .enter  = lvt_mod_enter,
     .status = lvt_mod_show,
+    .draw = lvt_mod_draw,
     .controls  = MOD_CONTROLS,
     .ncontrols = 4,
     .help_text = "K1  Slot\nK2  Source\nK3  Dest\nK4  Amount",

@@ -2,11 +2,14 @@
 // Copyright (C) 2026 Dmitry Kireev (@DimmKirr)
 /* modd shell: the entry points modd.c's main loop calls (the UI_SHELL set).
  *
- * Navigation is the shared ui_nav.c and the page contract is modd_page.h, (the
- * same for every shell). A page builds its widgets in .enter and LVGL keeps
- * them drawn, so .draw is unused: shell_draw() lets the page update its widgets (.status),
- * follows the palette and the selected track, the header icons, the hints and the toasts,
- * then runs LVGL's timers (rendering, animations).
+ * Navigation is the shared ui_nav.c and the page contract is modd_page.h (the
+ * same for every shell). The canvas renderer draws the screen in horizontal
+ * strips (240 x 24 px each, double-buffered DMA). shell_draw() updates the
+ * page data, then renders:
+ *
+ *   header  (y=0,   h=24)   page title, icons
+ *   body    (y=24,  h=192)  the page's .draw() callback
+ *   footer  (y=216, h=24)   OCT-/OCT+ pills, context, toast overlay
  *
  * Input:
  *   knob     the page's .controls map; else SELECT goes to the next/previous page of the view
@@ -21,15 +24,15 @@ static uint32_t lvt_dbg_idx = 0xFFFFFFFFu;  /* LOG's page index (CONFIG_DEBUG_LO
 static uint32_t lvt_dbg_return;         /* ... and where GLO returns to */
 static uint32_t lvt_btn_held;           /* id + 1 of the button going down, 0: none */
 static uint32_t lvt_btn_us;
-static uint32_t lvt_draw_max_ms;        /* the longest lv_timer_handler() call */
 
 static void shell_draw(void)
 {
     const modd_page_t *p;
-    nav_take_request();                 /* a page asked for by the REST API: built here, in the UI task */
+    nav_take_request();
     p = nav_active();
-    sched_mark(10);                     /* page status, chrome, toast */
-    if (lvt_pal.trk != (modd_sel() & 3u)) {   /* THEME is the selected track's colour */
+    sched_mark(10);
+
+    if (lvt_pal.trk != (modd_sel() & 3u)) {
         lvt_pal.trk = (uint8_t)(modd_sel() & 3u);
         lvt_pal.primary = lvt_pal.trk_c[lvt_pal.trk];
         lvt_pal_apply();
@@ -37,16 +40,37 @@ static void shell_draw(void)
     if (p && p->status)
         p->status();
     lvt_head_poll();
-    lvt_hints_poll(p);
-    lvt_toast_tick();
-    sched_mark(13);                     /* LVGL: draw what changed */
-    {
-        uint32_t t0 = fm1_ms, ms;
-        lv_timer_handler();
-        ms = fm1_ms - t0;
-        if (ms > lvt_draw_max_ms)
-            lvt_draw_max_ms = ms;
+
+    sched_mark(13);
+
+    cv_begin(CV_W, LVT_HEAD_H, lvt_pal.bg);
+    cv_draw_header();
+    cv_blit(0, 0);
+    cv_swap_buf();
+
+    if (p && p->draw) {
+        p->draw();
+    } else {
+        cv_draw_body_default(p);
     }
+
+    cv_begin(CV_W, LVT_FOOT_H, lvt_pal.surf);
+    cv_draw_footer();
+    cv_blit(0, CV_H - LVT_FOOT_H);
+    cv_swap_buf();
+
+    lvt_toast_tick();
+    if (toast_active()) {
+        cv_begin(CV_W, LVT_FOOT_H, lvt_pal.bg);
+        cv_draw_toast();
+        cv_blit(0, CV_H - LVT_FOOT_H);
+        cv_swap_buf();
+    }
+
+    if (hints_visible) {
+        cv_draw_hints(p);
+    }
+
     nav_dirty = 0;
 }
 
@@ -437,10 +461,6 @@ static void shell_init(void)
     lvt_pal.trk = (uint8_t)(modd_sel() & 3u);
     lvt_pal_set(pal);
     lvt_port_init();
-    lvt_styles_init();
-    lvt_theme_apply();
-    lvt_hints_init();
-    lvt_toast_init();
 }
 
 static void shell_boot(void)

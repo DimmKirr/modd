@@ -3,8 +3,13 @@
 /* ABOUT: firmware name, version, uptime. */
 
 static struct {
-    lv_obj_t *name, *version, *build, *commit, *uptime;
+    char name[24], version[16], build[16], commit[16], uptime[16];
 } lvt_about;
+
+static void lvt_about_copy(char *dst, uint32_t n, const char *src)
+{
+    cv_snprintf(dst, n, "%s", src ? src : "");
+}
 
 static void lvt_about_show(void)
 {
@@ -13,8 +18,8 @@ static void lvt_about_show(void)
     uint32_t h, m, s;
     about_read(&d);
 
-    lvt_text(lvt_about.name, d.fw_name);
-    lvt_text(lvt_about.version, d.fw_version);
+    lvt_about_copy(lvt_about.name, sizeof lvt_about.name, d.fw_name);
+    lvt_about_copy(lvt_about.version, sizeof lvt_about.version, d.fw_version);
 
     if (d.build_time) {
         uint32_t day = d.build_time / 86400u;
@@ -23,49 +28,45 @@ static void lvt_about_show(void)
         static const uint16_t cum[] = {0,31,59,90,120,151,181,212,243,273,304,334};
         uint32_t mo = 11;
         while (mo && doy < cum[mo]) mo--;
-        lv_snprintf(b, sizeof b, "%u-%02u-%02u", (unsigned)y, (unsigned)(mo + 1), (unsigned)(doy - cum[mo] + 1));
-        lvt_text(lvt_about.build, b);
+        cv_snprintf(lvt_about.build, sizeof lvt_about.build, "%u-%02u-%02u", (unsigned)y, (unsigned)(mo + 1), (unsigned)(doy - cum[mo] + 1));
     }
 
-    lvt_text(lvt_about.commit, d.git_sha);
+    lvt_about_copy(lvt_about.commit, sizeof lvt_about.commit, d.git_sha);
 
     h = d.uptime_s / 3600u;
     m = (d.uptime_s / 60u) % 60u;
     s = d.uptime_s % 60u;
-    lv_snprintf(b, sizeof b, "%u:%02u:%02u", (unsigned)h, (unsigned)m, (unsigned)s);
-    lvt_text(lvt_about.uptime, b);
+    cv_snprintf(lvt_about.uptime, sizeof lvt_about.uptime, "%u:%02u:%02u",
+                (unsigned)h, (unsigned)m, (unsigned)s);
+}
+
+static void lvt_about_strip(int32_t y0)
+{
+    int32_t y = (int32_t)LVT_BODY_Y + 20 - y0;
+    cv_text_draw(8, y, &cv_font_20, lvt_pal.primary, lvt_pal.bg, lvt_about.name);
+    cv_text_draw(8, y + 26, &cv_font_14, lvt_pal.mid, lvt_pal.bg, lvt_about.version);
+    lvt_rule_draw(y + 50);
+    lvt_caption_draw(8, y + 58, "BUILD");
+    cv_text_draw(8, y + 70, &cv_font_14, lvt_pal.text, lvt_pal.bg, lvt_about.build);
+    lvt_caption_draw(8, y + 92, "COMMIT");
+    cv_text_draw(8, y + 104, &cv_font_14, lvt_pal.text, lvt_pal.bg, lvt_about.commit);
+    lvt_caption_draw(8, y + 126, "UPTIME");
+    cv_text_draw(8, y + 138, &cv_font_14, lvt_pal.text, lvt_pal.bg, lvt_about.uptime);
+}
+
+static void lvt_about_draw(void)
+{
+    uint32_t y;
+    for (y = LVT_BODY_Y; y < LVT_FOOT_Y; y += CV_STRIP_H) {
+        cv_begin(CV_W, CV_STRIP_H, lvt_pal.bg);
+        lvt_about_strip((int32_t)y);
+        cv_blit(0, y);
+        cv_swap_buf();
+    }
 }
 
 static void lvt_about_enter(void)
 {
-    lv_obj_t *body = lvt_page_begin(), *panel;
-
-    panel = lvt_panel(body);
-    lv_obj_set_style_pad_top(panel, 20, 0);
-
-    lvt_about.name = lv_label_create(panel);
-    lv_obj_set_style_text_font(lvt_about.name, &modd_font_20, 0);
-    lv_obj_add_style(lvt_about.name, &lvt_st_theme, 0);
-    lv_label_set_text_static(lvt_about.name, "");
-
-    lvt_about.version = lv_label_create(panel);
-    lv_obj_add_style(lvt_about.version, &lvt_st_mid, 0);
-    lv_label_set_text_static(lvt_about.version, "");
-
-    lvt_rule(panel);
-
-    lvt_caption(panel, "BUILD");
-    lvt_about.build = lv_label_create(panel);
-    lv_label_set_text_static(lvt_about.build, "");
-
-    lvt_caption(panel, "COMMIT");
-    lvt_about.commit = lv_label_create(panel);
-    lv_label_set_text_static(lvt_about.commit, "");
-
-    lvt_caption(panel, "UPTIME");
-    lvt_about.uptime = lv_label_create(panel);
-    lv_label_set_text_static(lvt_about.uptime, "");
-
     lvt_footer("", "ABOUT", "");
     lvt_about_show();
 }
@@ -77,4 +78,5 @@ static const modd_page_t PAGE_ABOUT = {
     .flags     = PAGEF_SYSTEM,
     .enter     = lvt_about_enter,
     .status    = lvt_about_show,
+    .draw      = lvt_about_draw,
 };

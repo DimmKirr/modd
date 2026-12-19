@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Dmitry Kireev (@DimmKirr)
-/* Piano direct-map text input modal (LVGL).
+/* Piano direct-map text input modal (canvas renderer).
  * 27 piano keys = 26 letters + space across 4 layers (abc/ABC/123/!@#).
  * ALGO rotates layers, K1 moves cursor, FX=backspace, OCT+=confirm,
  * OCT-=cancel.  SELECT toggles password mask.
@@ -50,16 +50,11 @@ static struct {
     uint8_t  layer;
     uint8_t  max_len;
     uint8_t  hide;
+    uint8_t  active;
     uint8_t  eat_release;
     const char *title;
     void   (*on_done)(const char *, uint8_t);
-    /* LVGL widgets */
-    lv_obj_t *overlay;
-    lv_obj_t *text_lbl;
-    lv_obj_t *title_lbl;
-    lv_obj_t *layer_lbl[KBD_N_LAYERS];
 #ifdef CONFIG_KBD_PIANO
-    lv_obj_t *piano;
     int32_t   pressed;
 #endif
 } kbd;
@@ -81,96 +76,18 @@ static int kbd_is_black(uint32_t pos)
 static const uint8_t KBD_BLK_X[11] = {
     9, 23, 37, 65, 79, 107, 121, 135, 163, 177, 205
 };
-
-static void kbd_piano_draw(lv_event_t *e)
-{
-    lv_layer_t *layer = lv_event_get_layer(e);
-    lv_obj_t *obj = lv_event_get_target(e);
-    lv_area_t a;
-    lv_obj_get_coords(obj, &a);
-    int32_t ox = a.x1, oy = a.y1;
-    uint32_t pos, wi, bi;
-    char c[2] = {0, 0};
-
-    lv_draw_rect_dsc_t rdsc;
-    lv_draw_label_dsc_t ldsc;
-    lv_draw_rect_dsc_init(&rdsc);
-    lv_draw_label_dsc_init(&ldsc);
-    ldsc.font = &modd_font_10;
-    ldsc.text = c;
-
-    /* white keys */
-    rdsc.radius = 2;
-    rdsc.border_width = 1;
-    rdsc.border_color = lvt_pal.line;
-    rdsc.border_opa = LV_OPA_COVER;
-    wi = 0;
-    for (pos = 0; pos < KBD_N_KEYS; pos++) {
-        if (kbd_is_black(pos)) continue;
-        rdsc.bg_color = ((int32_t)pos == kbd.pressed) ? lvt_pal.primary : lvt_pal.surf;
-        rdsc.bg_opa = LV_OPA_COVER;
-        a.x1 = ox + (int32_t)(wi * KBD_WK_STEP);
-        a.y1 = oy;
-        a.x2 = a.x1 + KBD_WK_W - 1;
-        a.y2 = oy + KBD_WK_H - 1;
-        lv_draw_rect(layer, &rdsc, &a);
-        c[0] = KBD_MAPS[kbd.layer][pos];
-        ldsc.color = ((int32_t)pos == kbd.pressed) ? lvt_pal.surf : lvt_pal.text;
-        ldsc.align = LV_TEXT_ALIGN_CENTER;
-        a.y1 = oy + KBD_WK_H - 14;
-        lv_draw_label(layer, &ldsc, &a);
-        wi++;
-    }
-
-    /* black keys */
-    rdsc.radius = 1;
-    rdsc.border_width = 0;
-    bi = 0;
-    for (pos = 0; pos < KBD_N_KEYS; pos++) {
-        if (!kbd_is_black(pos)) continue;
-        rdsc.bg_color = ((int32_t)pos == kbd.pressed) ? lvt_pal.primary : lv_color_hex(0x222222);
-        rdsc.bg_opa = LV_OPA_COVER;
-        a.x1 = ox + (int32_t)KBD_BLK_X[bi];
-        a.y1 = oy;
-        a.x2 = a.x1 + KBD_BK_W - 1;
-        a.y2 = oy + KBD_BK_H - 1;
-        lv_draw_rect(layer, &rdsc, &a);
-        c[0] = KBD_MAPS[kbd.layer][pos];
-        ldsc.color = ((int32_t)pos == kbd.pressed) ? lvt_pal.surf : lv_color_hex(0xFFFFFF);
-        ldsc.align = LV_TEXT_ALIGN_CENTER;
-        a.y1 = oy + KBD_BK_H - 12;
-        lv_draw_label(layer, &ldsc, &a);
-        bi++;
-    }
-}
-
-static void kbd_keys_sync(void)
-{
-    if (kbd.piano) lv_obj_invalidate(kbd.piano);
-}
 #endif
 
-/* sync the text label with kbd.buf, showing cursor as | */
-static void kbd_ta_sync(void)
-{
-    char disp[KBD_MAX_LEN * 2 + 4];
-    uint8_t i, d = 0;
-    for (i = 0; i < kbd.len; i++) {
-        if (i == kbd.cur) disp[d++] = '|';
-        disp[d++] = kbd.hide ? '*' : kbd.buf[i];
-    }
-    if (kbd.cur == kbd.len) disp[d++] = '|';
-    disp[d] = 0;
-    lv_label_set_text(kbd.text_lbl, disp);
-}
-
-/* highlight the active layer pill */
-static void kbd_layer_sync(void)
-{
-    uint32_t i;
-    for (i = 0; i < KBD_N_LAYERS; i++)
-        lv_obj_set_state(kbd.layer_lbl[i], LV_STATE_CHECKED, i == kbd.layer);
-}
+/* screen layout (full 240x240 modal) */
+#define KBD_TITLE_Y   8
+#define KBD_BOX_X     8
+#define KBD_BOX_Y    24
+#define KBD_BOX_W   224
+#define KBD_BOX_H    24
+#define KBD_PILL_Y   54
+#define KBD_PIANO_X   9
+#define KBD_PIANO_Y  76
+#define KBD_HELP_Y  (240 - 18)
 
 static void kbd_insert(char ch)
 {
@@ -182,7 +99,6 @@ static void kbd_insert(char ch)
     kbd.len++;
     kbd.cur++;
     kbd.buf[kbd.len] = 0;
-    kbd_ta_sync();
 }
 
 static void kbd_backspace(void)
@@ -194,157 +110,126 @@ static void kbd_backspace(void)
         kbd.buf[i] = kbd.buf[i + 1];
     kbd.len--;
     kbd.buf[kbd.len] = 0;
-    kbd_ta_sync();
 }
-
-/* ---------------------------------------------------------------- LVGL build --- */
-
-/* Build the modal overlay on the active screen.
- * LV_OBJ_FLAG_FLOATING keeps it out of the page's flex layout.
- * Placing on the active screen (not lv_layer_top) avoids PARTIAL-mode
- * compositing artefacts — the cover check sees the overlay as the topmost
- * opaque object and renders only it.  Deleted in kbd_close(). */
-static void kbd_build_overlay(void)
-{
-    lv_obj_t *panel, *row, *text_box;
-
-    kbd.overlay = lv_obj_create(lv_screen_active());
-    lv_obj_set_floating(kbd.overlay, true);
-    lv_obj_set_size(kbd.overlay, 240, 240);
-    lv_obj_set_pos(kbd.overlay, 0, 0);
-    lv_obj_set_style_radius(kbd.overlay, 0, 0);
-    lv_obj_set_style_border_width(kbd.overlay, 0, 0);
-    lv_obj_set_style_pad_all(kbd.overlay, 0, 0);
-    lv_obj_set_style_bg_color(kbd.overlay, lvt_pal.bg, 0);
-    lv_obj_set_style_bg_opa(kbd.overlay, LV_OPA_COVER, 0);
-    lv_obj_set_scrollable(kbd.overlay, false);
-
-    /* centered panel */
-    panel = lv_obj_create(kbd.overlay);
-    lv_obj_remove_style_all(panel);
-    lv_obj_add_style(panel, &lvt_st_panel, 0);
-    lv_obj_set_size(panel, 230, 210);
-    lv_obj_align(panel, LV_ALIGN_CENTER, 0, 0);
-    lv_obj_set_flex_flow(panel, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_style_pad_row(panel, 3, 0);
-    lv_obj_set_scrollable(panel, false);
-
-    /* title */
-    kbd.title_lbl = lv_label_create(panel);
-    lv_label_set_text_static(kbd.title_lbl, "KEYBOARD");
-    lv_obj_add_style(kbd.title_lbl, &lvt_st_small, 0);
-    lv_obj_add_style(kbd.title_lbl, &lvt_st_dim, 0);
-
-    /* text display (replaces textarea — no internal timers/cursors) */
-    text_box = lv_obj_create(panel);
-    lv_obj_remove_style_all(text_box);
-    lv_obj_set_width(text_box, 214);
-    lv_obj_set_height(text_box, LV_SIZE_CONTENT);
-    lv_obj_set_style_border_width(text_box, 1, 0);
-    lv_obj_set_style_border_color(text_box, lvt_pal.line, 0);
-    lv_obj_set_style_bg_color(text_box, lvt_pal.surf, 0);
-    lv_obj_set_style_bg_opa(text_box, LV_OPA_COVER, 0);
-    lv_obj_set_style_radius(text_box, 4, 0);
-    lv_obj_set_style_pad_all(text_box, 4, 0);
-    lv_obj_set_scrollable(text_box, false);
-    kbd.text_lbl = lv_label_create(text_box);
-    lv_label_set_text_static(kbd.text_lbl, "|");
-    lv_obj_set_style_text_color(kbd.text_lbl, lvt_pal.text, 0);
-    lv_obj_set_width(kbd.text_lbl, 206);
-    lv_label_set_long_mode(kbd.text_lbl, LV_LABEL_LONG_CLIP);
-
-    /* layer pills row: ALGO label + four layer pills */
-    row = lvt_box(panel, LV_FLEX_FLOW_ROW);
-    lv_obj_set_height(row, 16);
-    lv_obj_set_style_pad_column(row, 3, 0);
-    {
-        lv_obj_t *hint = lv_label_create(row);
-        lv_label_set_text_static(hint, "ALGO");
-        lv_obj_add_style(hint, &lvt_st_small, 0);
-        lv_obj_add_style(hint, &lvt_st_dim, 0);
-        lv_obj_set_style_pad_ver(hint, 2, 0);
-
-        lv_obj_t *br_l = lv_label_create(row);
-        lv_label_set_text_static(br_l, "[");
-        lv_obj_add_style(br_l, &lvt_st_small, 0);
-        lv_obj_add_style(br_l, &lvt_st_dim, 0);
-        lv_obj_set_style_pad_ver(br_l, 2, 0);
-        lv_obj_set_style_pad_right(br_l, 0, 0);
-
-        uint32_t li;
-        for (li = 0; li < KBD_N_LAYERS; li++) {
-            lv_obj_t *p = lv_label_create(row);
-            lv_label_set_text_static(p, KBD_LAYER_NAMES[li]);
-            lv_obj_add_style(p, &lvt_st_small, 0);
-            lv_obj_add_style(p, &lvt_st_dim, 0);
-            lv_obj_add_style(p, &lvt_st_row_sel, LV_STATE_CHECKED);
-            lv_obj_set_style_pad_hor(p, 4, 0);
-            lv_obj_set_style_pad_ver(p, 2, 0);
-            lv_obj_set_style_radius(p, 3, 0);
-            kbd.layer_lbl[li] = p;
-        }
-
-        lv_obj_t *br_r = lv_label_create(row);
-        lv_label_set_text_static(br_r, "]");
-        lv_obj_add_style(br_r, &lvt_st_small, 0);
-        lv_obj_add_style(br_r, &lvt_st_dim, 0);
-        lv_obj_set_style_pad_ver(br_r, 2, 0);
-        lv_obj_set_style_pad_left(br_r, 0, 0);
-    }
 
 #ifdef CONFIG_KBD_PIANO
-    kbd.piano = lv_obj_create(panel);
-    lv_obj_remove_style_all(kbd.piano);
-    lv_obj_set_size(kbd.piano, KBD_PIANO_W, KBD_PIANO_H);
-    lv_obj_add_event_cb(kbd.piano, kbd_piano_draw, LV_EVENT_DRAW_MAIN, NULL);
-    kbd.pressed = -1;
-#endif
+/* piano drawn into the current strip; oy is the strip's offset (<= 0) */
+static void kbd_piano_draw(int32_t ox, int32_t oy)
+{
+    uint32_t pos, wi = 0, bi = 0;
+    char c[2] = {0, 0};
 
-    /* help: OCT- Cancel | OCT+ Save */
-    {
-        lv_obj_t *help = lvt_box(panel, LV_FLEX_FLOW_ROW);
-        lv_obj_set_height(help, 14);
-        lv_obj_set_style_pad_column(help, 0, 0);
-        lv_obj_t *cl = lv_label_create(help);
-        lv_label_set_text_static(cl, "OCT- Cancel");
-        lv_obj_add_style(cl, &lvt_st_small, 0);
-        lv_obj_add_style(cl, &lvt_st_dim, 0);
-        lv_obj_set_flex_grow(cl, 1);
-        lv_obj_t *sl = lv_label_create(help);
-        lv_label_set_text_static(sl, "OCT+ Save");
-        lv_obj_add_style(sl, &lvt_st_small, 0);
-        lv_obj_add_style(sl, &lvt_st_dim, 0);
-        lv_obj_set_style_text_align(sl, LV_TEXT_ALIGN_RIGHT, 0);
+    for (pos = 0; pos < KBD_N_KEYS; pos++) {
+        int32_t x, y = oy;
+        int hit = ((int32_t)pos == kbd.pressed);
+        uint16_t bg = hit ? lvt_pal.primary : lvt_pal.surf;
+        if (kbd_is_black(pos)) continue;
+        x = ox + (int32_t)(wi * KBD_WK_STEP);
+        cv_rrect(x, y, KBD_WK_W, KBD_WK_H, 2, lvt_pal.line, lvt_pal.bg);
+        cv_rrect(x + 1, y + 1, KBD_WK_W - 2, KBD_WK_H - 2, 1, bg, lvt_pal.line);
+        c[0] = KBD_MAPS[kbd.layer][pos];
+        cv_text_aligned(x, y + KBD_WK_H - 14, KBD_WK_W, &cv_font_10,
+                        hit ? lvt_pal.surf : lvt_pal.text, bg, c, CV_ALIGN_CENTER);
+        wi++;
     }
-
-    lv_obj_update_layout(kbd.overlay);
+    for (pos = 0; pos < KBD_N_KEYS; pos++) {
+        int32_t x, y = oy;
+        int hit = ((int32_t)pos == kbd.pressed);
+        uint16_t bg = hit ? lvt_pal.primary : CV_RGB(0x22, 0x22, 0x22);
+        if (!kbd_is_black(pos)) continue;
+        x = ox + (int32_t)KBD_BLK_X[bi];
+        cv_rrect(x, y, KBD_BK_W, KBD_BK_H, 1, bg, lvt_pal.surf);
+        c[0] = KBD_MAPS[kbd.layer][pos];
+        cv_text_aligned(x, y + KBD_BK_H - 12, KBD_BK_W, &cv_font_10,
+                        hit ? lvt_pal.surf : 0xFFFFu, bg, c, CV_ALIGN_CENTER);
+        bi++;
+    }
 }
-
-/* ---------------------------------------------------------------- modal callbacks --- */
-
-static void kbd_open(void)
-{
-    if (!kbd.overlay)
-        kbd_build_overlay();
-    lv_label_set_text_static(kbd.title_lbl, kbd.title ? kbd.title : "KEYBOARD");
-    kbd_ta_sync();
-    kbd_layer_sync();
-#ifdef CONFIG_KBD_PIANO
-    kbd_keys_sync();
 #endif
-}
 
-static void kbd_close(void)
+/* text with the cursor shown as |, masked when hidden; drops leading
+ * characters until it fits the box */
+static void kbd_disp_text(char *disp, uint32_t n)
 {
-    if (kbd.overlay) {
-        lv_obj_delete(kbd.overlay);
-        kbd.overlay = NULL;
+    uint8_t i;
+    uint32_t d = 0;
+    for (i = 0; i < kbd.len && d + 2 < n; i++) {
+        if (i == kbd.cur) disp[d++] = '|';
+        disp[d++] = kbd.hide ? '*' : kbd.buf[i];
+    }
+    if (kbd.cur == kbd.len && d + 1 < n) disp[d++] = '|';
+    disp[d] = 0;
+    while (disp[0] && cv_text_width(&cv_font_14, disp) > KBD_BOX_W - 12) {
+        uint32_t k;
+        for (k = 0; disp[k]; k++) disp[k] = disp[k + 1];
     }
 }
 
 static void kbd_draw_modal(void)
 {
-    /* LVGL redraws on its own; nothing to do here */
+    char disp[KBD_MAX_LEN * 2 + 4];
+    uint32_t s, li;
+    int32_t x;
+
+    kbd_disp_text(disp, sizeof disp);
+
+    for (s = 0; s < CV_H / CV_STRIP_H; s++) {
+        int32_t oy = -(int32_t)(s * CV_STRIP_H);
+        cv_begin(CV_W, CV_STRIP_H, lvt_pal.bg);
+
+        /* title */
+        cv_text_draw(KBD_BOX_X, oy + KBD_TITLE_Y, &cv_font_10, lvt_pal.dim, lvt_pal.bg,
+                     kbd.title ? kbd.title : "KEYBOARD");
+
+        /* text box */
+        cv_rrect(KBD_BOX_X, oy + KBD_BOX_Y, KBD_BOX_W, KBD_BOX_H, 4, lvt_pal.line, lvt_pal.bg);
+        cv_rrect(KBD_BOX_X + 1, oy + KBD_BOX_Y + 1, KBD_BOX_W - 2, KBD_BOX_H - 2, 3,
+                 lvt_pal.surf, lvt_pal.line);
+        cv_text_draw(KBD_BOX_X + 6, oy + KBD_BOX_Y + 5, &cv_font_14, lvt_pal.text,
+                     lvt_pal.surf, disp);
+
+        /* layer pills: ALGO [ abc ABC 123 !@# ] */
+        x = KBD_BOX_X;
+        x = cv_text_draw(x, oy + KBD_PILL_Y + 3, &cv_font_10, lvt_pal.dim, lvt_pal.bg, "ALGO") + 6;
+        x = cv_text_draw(x, oy + KBD_PILL_Y + 3, &cv_font_10, lvt_pal.dim, lvt_pal.bg, "[") + 3;
+        for (li = 0; li < KBD_N_LAYERS; li++) {
+            int on = (li == kbd.layer);
+            int32_t w = cv_text_width(&cv_font_10, KBD_LAYER_NAMES[li]) + 8;
+            uint16_t bg = on ? lvt_pal.primary : lvt_pal.bg;
+            if (on) cv_rrect(x, oy + KBD_PILL_Y, w, 16, 3, bg, lvt_pal.bg);
+            cv_text_draw(x + 4, oy + KBD_PILL_Y + 3, &cv_font_10,
+                         on ? lvt_pal.surf : lvt_pal.dim, bg, KBD_LAYER_NAMES[li]);
+            x += w + 3;
+        }
+        cv_text_draw(x, oy + KBD_PILL_Y + 3, &cv_font_10, lvt_pal.dim, lvt_pal.bg, "]");
+
+#ifdef CONFIG_KBD_PIANO
+        kbd_piano_draw(KBD_PIANO_X, oy + KBD_PIANO_Y);
+#endif
+
+        /* help */
+        cv_text_aligned(KBD_BOX_X, oy + KBD_HELP_Y, KBD_BOX_W / 2, &cv_font_10, lvt_pal.dim,
+                        lvt_pal.bg, "OCT- Cancel", CV_ALIGN_LEFT);
+        cv_text_aligned(KBD_BOX_X + KBD_BOX_W / 2, oy + KBD_HELP_Y, KBD_BOX_W / 2, &cv_font_10,
+                        lvt_pal.dim, lvt_pal.bg, "OCT+ Save", CV_ALIGN_RIGHT);
+
+        cv_blit(0, s * CV_STRIP_H);
+        cv_swap_buf();
+    }
+}
+
+static void kbd_open(void)
+{
+#ifdef CONFIG_KBD_PIANO
+    kbd.pressed = -1;
+#endif
+    kbd.active = 1;
+    nav_dirty = 1;
+}
+
+static void kbd_close(void)
+{
+    kbd.active = 0;
 }
 
 static int kbd_knob(uint32_t id, int32_t clicks)
@@ -354,10 +239,6 @@ static int kbd_knob(uint32_t id, int32_t clicks)
         int32_t l = (int32_t)kbd.layer + clicks;
         while (l < 0) l += KBD_N_LAYERS;
         kbd.layer = (uint8_t)(l % KBD_N_LAYERS);
-        kbd_layer_sync();
-#ifdef CONFIG_KBD_PIANO
-        kbd_keys_sync();
-#endif
         break;
     }
     case ENC_K1: {
@@ -365,7 +246,6 @@ static int kbd_knob(uint32_t id, int32_t clicks)
         if (c < 0) c = 0;
         if (c > (int32_t)kbd.len) c = (int32_t)kbd.len;
         kbd.cur = (uint8_t)c;
-        kbd_ta_sync();
         break;
     }
     case ENC_K2:
@@ -374,12 +254,10 @@ static int kbd_knob(uint32_t id, int32_t clicks)
             while (ch < 0) ch += 95;
             ch %= 95;
             kbd.buf[kbd.cur - 1] = (char)(' ' + ch);
-            kbd_ta_sync();
         }
         break;
     case ENC_K3:
         kbd.cur = (clicks < 0) ? 0 : kbd.len;
-        kbd_ta_sync();
         break;
     case ENC_K4:
         if (clicks < 0) {
@@ -388,12 +266,10 @@ static int kbd_knob(uint32_t id, int32_t clicks)
         } else {
             kbd.buf[kbd.cur] = 0;
             kbd.len = kbd.cur;
-            kbd_ta_sync();
         }
         break;
     case ENC_SELECT:
         kbd.hide = !kbd.hide;
-        kbd_ta_sync();
         break;
     default:
         break;
@@ -427,7 +303,6 @@ static int kbd_key(uint32_t note, uint32_t vel)
     if (note < 53u || note > 79u) return 1;
     if (!vel) {
         kbd.pressed = -1;
-        kbd_keys_sync();
         nav_dirty = 1;
         return 1;
     }
@@ -435,7 +310,6 @@ static int kbd_key(uint32_t note, uint32_t vel)
         uint32_t pos = note - 53u;
         kbd_insert(KBD_MAPS[kbd.layer][pos]);
         kbd.pressed = (int32_t)pos;
-        kbd_keys_sync();
     }
     nav_dirty = 1;
     return 1;

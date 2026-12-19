@@ -3,9 +3,9 @@
 /* 64-bit division for the compiler.
  *
  * pi32v2 clang turns a 64-bit `/` or `%` into a call to __udivdi3 and its relatives.
- * modd itself never divides 64-bit values and links no compiler runtime; LVGL does in
+ * modd itself never divides 64-bit values and links no compiler runtime; some code paths need them in
  * two places (its printf's long long conversion and image transforms), so the modd shell
- * brings these. Not static: the calls come from the LVGL library's objects too.
+ * brings these. Not static: needed by external library objects.
  *
  * Plain shift-and-subtract, one bit a round, with the CPU's own divider when both
  * operands fit 32 bits. Shifts are by constants only: a variable 64-bit shift would

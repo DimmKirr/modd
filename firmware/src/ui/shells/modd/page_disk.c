@@ -12,17 +12,18 @@
 #define LVT_DISK_ROWS 7u
 
 static struct {
-    lv_obj_t *row[LVT_DISK_ROWS], *key[LVT_DISK_ROWS], *val[LVT_DISK_ROWS];
-    uint32_t  shown_ms, state;
+    const char *key[LVT_DISK_ROWS];
+    char        val[LVT_DISK_ROWS][24];
+    uint32_t    nrows, shown_ms, state;
 } lvt_disk;
 
 static void lvt_disk_set(uint32_t i, const char *key, const char *fmt, ...)
 {
     va_list ap;
-    lv_obj_set_hidden(lvt_disk.row[i], false);
-    lv_label_set_text_static(lvt_disk.key[i], key);
+    if (i >= LVT_DISK_ROWS) return;
+    lvt_disk.key[i] = key;
     va_start(ap, fmt);
-    lv_label_set_text_vfmt(lvt_disk.val[i], fmt, ap);
+    cv_vsnprintf(lvt_disk.val[i], sizeof lvt_disk.val[i], fmt, ap);
     va_end(ap);
 }
 
@@ -44,7 +45,7 @@ static uint32_t lvt_disk_state(void)
 
 static void lvt_disk_show(void)
 {
-    uint32_t n = 0, i;
+    uint32_t n = 0;
     if (!udisk_is_mounted()) {
         const char *st = "Not mounted";
         if (!udisk_is_enabled())                 st = "Off";
@@ -69,8 +70,7 @@ static void lvt_disk_show(void)
         lvt_disk_set(n++, "Device", "0x%04X:0x%04X", (unsigned)uhost.vid, (unsigned)uhost.pid);
         lvt_disk_set(n++, "Cluster", "%u sec", (unsigned)udisk_fs.csize);
     }
-    for (i = n; i < LVT_DISK_ROWS; i++)
-        lv_obj_set_hidden(lvt_disk.row[i], true);
+    lvt_disk.nrows = n < LVT_DISK_ROWS ? n : LVT_DISK_ROWS;
     lvt_disk.shown_ms = fm1_ms;
     lvt_disk.state = lvt_disk_state();
     {
@@ -84,22 +84,33 @@ static void lvt_disk_show(void)
     }
 }
 
+static void lvt_disk_strip(int32_t y0)
+{
+    int32_t y = (int32_t)LVT_BODY_Y - y0;
+    uint32_t i;
+    lvt_caption_draw(8, y + 4, "DISK INFO");
+    lvt_rule_draw(y + 20);
+    for (i = 0; i < lvt_disk.nrows; i++) {
+        int32_t ry = y + 26 + (int32_t)i * 20;
+        lvt_caption_draw(8, ry + 2, lvt_disk.key[i]);
+        cv_text_aligned(0, ry, (int32_t)CV_W - 8, &cv_font_14, lvt_pal.text, lvt_pal.bg,
+                        lvt_disk.val[i], CV_ALIGN_RIGHT);
+    }
+}
+
+static void lvt_disk_draw(void)
+{
+    uint32_t y;
+    for (y = LVT_BODY_Y; y < LVT_FOOT_Y; y += CV_STRIP_H) {
+        cv_begin(CV_W, CV_STRIP_H, lvt_pal.bg);
+        lvt_disk_strip((int32_t)y);
+        cv_blit(0, y);
+        cv_swap_buf();
+    }
+}
+
 static void lvt_disk_enter(void)
 {
-    lv_obj_t *body = lvt_page_begin(), *l;
-    uint32_t i;
-    l = lv_label_create(body);
-    lv_obj_add_style(l, &lvt_st_small, 0);
-    lv_obj_set_style_text_color(l, lvt_pal.accent, 0);
-    lv_label_set_text_static(l, "DISK INFO");
-    lvt_rule(body);
-    for (i = 0; i < LVT_DISK_ROWS; i++) {
-        lv_obj_t *row = lvt_row(body, 20);
-        lvt_disk.key[i] = lvt_caption(row, "");
-        lv_obj_set_flex_grow(lvt_disk.key[i], 1);
-        lvt_disk.val[i] = lv_label_create(row);
-        lvt_disk.row[i] = row;
-    }
     udisk_need();
     lvt_disk_show();
 }
@@ -123,4 +134,5 @@ static const modd_page_t PAGE_DISK = {
     .enter  = lvt_disk_enter,
     .leave  = lvt_disk_leave,
     .status = lvt_disk_status,
+    .draw   = lvt_disk_draw,
 };

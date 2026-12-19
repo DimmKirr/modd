@@ -7,19 +7,22 @@ static int lvt_phrases_idx;
 static void lvt_phrases_show(void)
 {
     char b[8];
-    lv_snprintf(b, sizeof b, "%d", lvt_phrases_idx);
+    cv_snprintf(b, sizeof b, "%d", lvt_phrases_idx);
     lvt_card_set(0, "PAT", b, "", lvt_pal.primary, lvt_phrases_idx * 1000 / 127);
     lvt_card_set(1, "LOAD", up_has_pat((uint32_t)lvt_phrases_idx) ? "OK" : "EMPTY", "", lvt_pal.primary, -1);
     lvt_card_set(2, "", "", "", lvt_pal.dim, -1);
     lvt_card_set(3, "", "", "", lvt_pal.dim, -1);
 }
 
+static void lvt_phrases_draw(void)
+{
+    lvt_cards_draw();
+    lvt_body_fill(LVT_BODY_Y + LVT_CARDS_H, LVT_BODY_H - LVT_CARDS_H);
+}
+
 static void lvt_phrases_enter(void)
 {
-    lv_obj_t *body = lvt_page_begin();
-    lvt_cards(body);
     lvt_footer("", "PHRASES", "");
-    lvt_phrases_show();
 }
 
 static int phrases_idx_action(int32_t clicks)
@@ -46,6 +49,7 @@ static const ctl_slot_t PHRASES_CONTROLS[] = {
 static const modd_page_t PAGE_PHRASES = {
     .name = "PHRASES", .title = "Phrases", .view = VIEW_SAVE, .flags = 0,
     .enter = lvt_phrases_enter, .status = lvt_phrases_show,
+    .draw = lvt_phrases_draw,
     .controls = PHRASES_CONTROLS, .ncontrols = 2,
     .help_text = "K1  Pattern\nK2  Load",
 };

@@ -8,7 +8,7 @@
 #define FELUCCA_FLASH 1
 
 /* --- palette index math (from upstream's gen/ui_palettes.h; the constants
- * only, not the array — lvgl_palette.c provides that for the UI) --- */
+ * only, not the array — palette.c provides that for the UI) --- */
 #ifndef UI_NPALETTES
 #define UI_NPALETTES 10u
 #define UI_GREY_INDEX 0u

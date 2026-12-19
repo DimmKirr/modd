@@ -6,19 +6,22 @@
 static void lvt_palette_show(void)
 {
     char b[12];
-    lv_snprintf(b, sizeof b, "%d", (int)lvt_pal.idx);
+    cv_snprintf(b, sizeof b, "%d", (int)lvt_pal.idx);
     lvt_card_set(0, "PAL", b, "", lvt_pal.primary, (int32_t)lvt_pal.idx * 1000 / 9);
     lvt_card_set(1, "---", "---", "", lvt_pal.dim, -1);
     lvt_card_set(2, "---", "---", "", lvt_pal.dim, -1);
     lvt_card_set(3, "---", "---", "", lvt_pal.dim, -1);
 }
 
+static void lvt_palette_draw(void)
+{
+    lvt_cards_draw();
+    lvt_body_fill(LVT_BODY_Y + LVT_CARDS_H, LVT_BODY_H - LVT_CARDS_H);
+}
+
 static void lvt_palette_enter(void)
 {
-    lv_obj_t *body = lvt_page_begin();
-    lvt_cards(body);
     lvt_footer("", "PALETTE", "");
-    lvt_palette_show();
 }
 
 static int lvt_palette_k1(int32_t clicks)
@@ -46,6 +49,7 @@ static const modd_page_t PAGE_PALETTE = {
     .flags  = 0,
     .enter  = lvt_palette_enter,
     .status = lvt_palette_show,
+    .draw = lvt_palette_draw,
     .controls  = PALETTE_CONTROLS,
     .ncontrols = 1,
     .help_text = "K1  Palette",

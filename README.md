@@ -63,11 +63,11 @@ curl localhost:8100/api/screenshot.png   # 240×240 PNG of the real LCD
 
 WiFi and USB ethernet can auto-start or be disabled in config; link priority
 election (wired > WiFi > tethering), async HTTP, weather pixel-art,
-and LLM inference run on top of lwIP. The WiFi driver's RF and
-hardware layers are
-[clean-room](docs/hardware/wifi/CLEAN_ROOM_METHODOLOGY.md) from register specs
-and protocol documentation; upper layers use public standards and
-permissive-licensed code (see the
+and LLM inference run on top of lwIP. The WiFi driver is a
+[clean-room](docs/hardware/wifi/CLEAN_ROOM_METHODOLOGY.md) implementation
+from register specs and protocol documentation — ~23 KB of code sharing a
+63 KB network pool, versus the JieLi SDK's binary WiFi libraries that require
+a dedicated 128 KB RAM carve-out. Full source control, no vendor blobs (see the
 [layer table](docs/hardware/wifi/CLEAN_ROOM_METHODOLOGY.md#layers-and-their-sources)).
 
 ### Theming system
@@ -86,6 +86,9 @@ LCD driver the modd shell draws through.
 <!-- shell-screenshots:start -->
 <p>
   <img src="docs/ui/shells/modd/screenshots/home.png" alt="modd home" width="240">
+  <img src="docs/ui/shells/modd/screenshots/files.png" alt="modd files" width="240">
+  <img src="docs/ui/shells/modd/screenshots/disk.png" alt="modd disk" width="240">
+  <img src="docs/ui/shells/modd/screenshots/wx.png" alt="modd weather" width="240">
   <img src="docs/ui/shells/modd/screenshots/demo.png" alt="modd demo" width="240">
 </p>
 

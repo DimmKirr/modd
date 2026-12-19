@@ -8,22 +8,25 @@ static void lvt_detail_show(void)
 {
     const step_t *s = &modd_trk(modd_sel())->step[lvt_detail_idx];
     char b[8];
-    lv_snprintf(b, sizeof b, "%d", lvt_detail_idx + 1);
+    cv_snprintf(b, sizeof b, "%d", lvt_detail_idx + 1);
     lvt_card_set(0, "STEP", b, "", lvt_pal.primary, lvt_detail_idx * 1000 / (NSTEP - 1));
-    lv_snprintf(b, sizeof b, "%d", (int)s->note[0]);
+    cv_snprintf(b, sizeof b, "%d", (int)s->note[0]);
     lvt_card_set(1, "NOTE", s->note[0] ? b : "--", "", s->note[0] ? lvt_pal.primary : lvt_pal.dim, s->note[0] * 1000 / 127);
-    lv_snprintf(b, sizeof b, "%d", (int)s->vel);
+    cv_snprintf(b, sizeof b, "%d", (int)s->vel);
     lvt_card_set(2, "VEL", b, "", lvt_pal.primary, s->vel * 1000 / 127);
-    lv_snprintf(b, sizeof b, "%d", (int)modd_step_len(s));
+    cv_snprintf(b, sizeof b, "%d", (int)modd_step_len(s));
     lvt_card_set(3, "LEN", b, "", lvt_pal.primary, -1);
+}
+
+static void lvt_detail_draw(void)
+{
+    lvt_cards_draw();
+    lvt_body_fill(LVT_BODY_Y + LVT_CARDS_H, LVT_BODY_H - LVT_CARDS_H);
 }
 
 static void lvt_detail_enter(void)
 {
-    lv_obj_t *body = lvt_page_begin();
-    lvt_cards(body);
     lvt_footer("", "DETAIL", "");
-    lvt_detail_show();
 }
 
 static int detail_step_action(int32_t clicks)
@@ -41,6 +44,7 @@ static const ctl_slot_t DETAIL_CONTROLS[] = {
 static const modd_page_t PAGE_DETAIL = {
     .name = "DETAIL", .title = "Detail", .view = VIEW_SEQ, .flags = 0,
     .enter = lvt_detail_enter, .status = lvt_detail_show,
+    .draw = lvt_detail_draw,
     .controls = DETAIL_CONTROLS, .ncontrols = 1,
     .help_text = "K1  Step",
 };

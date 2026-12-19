@@ -69,7 +69,7 @@ static uint32_t nav_find(const char *name)
 }
 
 /* A page change asked for from outside the UI (the REST API, another task). Themes that
- * must not be entered from another task (UI_NAV_DEFERRED: LVGL) take it in their draw
+ * must not be entered from another task (UI_NAV_DEFERRED) take it in their draw
  * through nav_take_request(); the others change page at once. */
 #ifdef UI_NAV_DEFERRED
 static volatile uint32_t nav_req = NAV_NO_PAGE;

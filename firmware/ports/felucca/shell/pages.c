@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Dmitry Kireev (@DimmKirr)
-/* Felucca LVGL skin: page registrations.
+/* Felucca skin: page registrations.
  *
  * The same shared page code as the modd shell (page_*.c in shells/modd/),
  * rendered with the Felucca palettes. Pages that upstream Felucca has but

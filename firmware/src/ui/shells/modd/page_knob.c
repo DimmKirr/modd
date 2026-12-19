@@ -25,8 +25,8 @@ static void lvt_simple_show(const lvt_simple_t *s, const char *const *labels)
         v = modd_param(modd_trk(modd_sel()), s[k].pid);
         span = s[k].max - s[k].min;
         ratio = span > 0 ? (v - s[k].min) * 1000 / span : 0;
-        if (s[k].min < 0) lv_snprintf(b, sizeof b, "%+d", (int)v);
-        else              lv_snprintf(b, sizeof b, "%d", (int)v);
+        if (s[k].min < 0) cv_snprintf(b, sizeof b, "%+d", (int)v);
+        else              cv_snprintf(b, sizeof b, "%d", (int)v);
         lvt_card_set(k, lab, b, "", lvt_pal.primary, ratio);
     }
 }
@@ -79,12 +79,16 @@ static void pg_knob_show(uint32_t up_idx)
     }
 }
 
+static void pg_knob_draw(void)
+{
+    lvt_cards_draw();
+    lvt_body_fill(LVT_BODY_Y + LVT_CARDS_H, LVT_BODY_H - LVT_CARDS_H);
+}
+
 static void pg_knob_enter(uint32_t up_idx, const char *foot)
 {
-    lv_obj_t *body = lvt_page_begin();
-    lvt_cards(body);
+    (void)up_idx;
     lvt_footer("", foot, "");
-    pg_knob_show(up_idx);
 }
 
 static int pg_knob_knob(uint32_t up_idx, uint32_t id, int32_t clicks)
@@ -120,6 +124,7 @@ static int pg_knob_knob(uint32_t up_idx, uint32_t id, int32_t clicks)
         .name = NAME, .title = TITLE, .view = VIEW, .flags = 0,                 \
         .visible = VIS,                                                         \
         .enter = pg_##TAG##_enter, .status = pg_##TAG##_show,                   \
+        .draw = pg_knob_draw,                                                   \
         .controls = TAG##_CONTROLS, .ncontrols = 4,                             \
     }
 
