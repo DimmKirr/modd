@@ -138,7 +138,9 @@ static void otg_poll(uint32_t now_ms)
     if (otg.mode == OTG_DEVICE) {
         int should_switch;
 #ifdef CONFIG_EMU
-        should_switch = 0;
+        /* No VBUS or SOF frames in the emulator; switch when a
+           subsystem (USB disk, USB network) explicitly wants host. */
+        should_switch = OTG_HOST_WANTED();
 #else
 #ifdef CONFIG_SYS_MENU_USB_MODE
         if (sys_settings.usb_mode == 0 && !OTG_HOST_WANTED()) {
