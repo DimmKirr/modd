@@ -42,6 +42,9 @@ and permissive-licensed code (see the
   that satisfy the JieLi SDK's binary WiFi libs, plus a
   [STA join/scan layer](https://github.com/charlesvestal/fm1-base/blob/c8e05997ce970875038156d2bbd69e712eac1543/device/wifi.c#L3).
   Applications supply their own network code via lwIP sockets.
+  The SDK's binary libraries require a dedicated 128 KB RAM allocation for
+  WiFi buffers. modd's clean-room driver compiles to ~23 KB of code and shares
+  a 63 KB network pool with lwIP, HTTP, and USB ethernet — roughly 5× less RAM.
 - **Felucca** has a [USB host driver](https://github.com/hugelton/felucca-bsp/blob/5942e68b89ab9ccd23f2c541d712ca38fe635f11/chip/usb_host.c),
   but it only enumerates MIDI devices: no FatFs, no mass storage class, no file UI.
 - **Melodee**'s [`browse.c`](https://github.com/keremimo/melodee/blob/v1.6.1/firmware/src/browse.c#L3)
