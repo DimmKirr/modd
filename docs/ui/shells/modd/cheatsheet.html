@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=1600">
+<title>modd controls</title>
+<style>
+@page { margin: 0; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  background: #111; color: #ccc;
+  font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 12px; line-height: 1.35;
+  width: 1600px; padding: 24px 32px 16px;
+}
+
+/* header */
+.hdr { display: flex; justify-content: space-between; align-items: baseline;
+  border-bottom: 1px solid #333; padding-bottom: 8px; margin-bottom: 16px; }
+.hdr h1 { font-size: 18px; font-weight: 700; color: #fff; letter-spacing: 2px;
+  text-transform: lowercase; }
+.hdr .sub { color: #666; font-size: 11px; }
+
+/* two-band layout: device + table side by side */
+.bands { display: grid; grid-template-columns: 440px 1fr; gap: 28px;
+  align-items: start; }
+
+/* device diagram */
+.device { position: relative; width: 420px; height: 340px;
+  background: #1a1a1a; border: 1px solid #333; border-radius: 6px; }
+.device .enc { position: absolute; width: 32px; height: 32px;
+  border: 2px solid #555; border-radius: 50%; display: flex;
+  align-items: center; justify-content: center;
+  font-size: 8px; color: #999; font-weight: 600; }
+.device .enc.active { border-color: #f90; color: #f90; }
+.device .btn { position: absolute; height: 20px;
+  border: 1px solid #444; border-radius: 3px; display: flex;
+  align-items: center; justify-content: center;
+  font-size: 8px; color: #888; font-weight: 500; background: #222; }
+.device .btn.nav { background: #1a1a1a; border-color: #f90; color: #f90; }
+.device .lcd { position: absolute; border: 1px solid #444;
+  background: #0a0a1a; display: flex; align-items: center;
+  justify-content: center; font-size: 9px; color: #444; }
+.device .pot { position: absolute; width: 24px; height: 24px;
+  border: 2px solid #444; border-radius: 50%;
+  font-size: 7px; color: #666; display: flex;
+  align-items: center; justify-content: center; }
+.device .label { position: absolute; font-size: 8px; color: #555;
+  white-space: nowrap; }
+.device .keys { position: absolute; height: 28px; background: #222;
+  border: 1px solid #333; border-radius: 2px; display: flex;
+  align-items: center; justify-content: center;
+  font-size: 8px; color: #555; }
+
+/* control table */
+.ctl-table { width: 100%; }
+.ctl-table table { width: 100%; border-collapse: collapse; }
+.ctl-table th { text-align: left; color: #666; font-weight: 600;
+  font-size: 10px; text-transform: uppercase; letter-spacing: 1px;
+  padding: 3px 6px; border-bottom: 1px solid #333; }
+.ctl-table td { padding: 2px 6px; border-bottom: 1px solid #1a1a1a;
+  font-size: 11px; vertical-align: top; white-space: nowrap; }
+.ctl-table tr.view-row td { padding-top: 8px; border-bottom: 1px solid #333; }
+.ctl-table .page-cell { color: #fff; font-weight: 500; }
+.ctl-table .knob-val { color: #ccc; }
+.ctl-table .empty { color: #333; }
+.ctl-table .btn-tags { color: #777; font-size: 10px; }
+.ctl-table tr:last-child td { border-bottom: none; }
+.pill { display: inline-block; background: #2a1a00; border: 1px solid #f90;
+  color: #f90; font-size: 9px; font-weight: 700; padding: 1px 5px;
+  border-radius: 3px; text-transform: uppercase; letter-spacing: .5px;
+  vertical-align: middle; }
+.pill.hold { border-color: #c70; color: #c70; background: #1a1200; }
+.pill.sm { font-size: 8px; padding: 1px 3px; }
+.chev { color: #555; font-size: 10px; padding: 0 2px; }
+
+/* footer */
+.ftr { margin-top: 12px; color: #444; font-size: 10px; text-align: center; }
+
+/* page 2: hierarchy */
+.page-break { page-break-before: always; padding-top: 24px; }
+.p2-hdr { display: flex; justify-content: space-between; align-items: baseline;
+  border-bottom: 1px solid #333; padding-bottom: 8px; margin-bottom: 20px; }
+.p2-hdr h2 { font-size: 18px; font-weight: 700; color: #fff; letter-spacing: 2px;
+  text-transform: lowercase; }
+.p2-hdr .sub { color: #666; font-size: 11px; }
+
+.tree-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 32px; }
+.tree-col { }
+
+.tree-row { display: flex; align-items: flex-start; margin-bottom: 14px; }
+.tree-btn { width: 64px; flex-shrink: 0; padding-top: 2px; }
+.tree-chev { width: 20px; flex-shrink: 0; color: #555; font-size: 13px;
+  padding-top: 2px; text-align: center; }
+.tree-pages { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.tree-page { display: flex; align-items: baseline; gap: 8px; }
+.tree-page .tp { font-size: 12px; color: #fff; font-weight: 500; }
+.tree-page .tp-knobs { font-size: 10px; color: #555; }
+.tree-page-sep { color: #444; font-size: 10px; padding: 0 1px; }
+.tree-sel { font-size: 9px; color: #555; letter-spacing: .5px;
+  text-transform: uppercase; margin-top: 2px; }
+
+.global-box { margin-top: 24px; }
+.global-box h3 { font-size: 13px; color: #666; text-transform: uppercase;
+  letter-spacing: 1.5px; margin-bottom: 8px; font-weight: 600; }
+.global-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.global-item { background: #1a1a1a; border: 1px solid #262626; border-radius: 4px;
+  padding: 8px 10px; }
+.global-item .gi-name { font-size: 11px; color: #f90; font-weight: 600;
+  text-transform: lowercase; }
+.global-item .gi-desc { font-size: 10px; color: #666; margin-top: 2px; }
+
+/* print: invert to light */
+@media print {
+  body { background: #fff; color: #222; }
+  .device { background: #f8f8f8; border-color: #ccc; }
+  .device .enc { border-color: #999; color: #666; }
+  .device .enc.active { border-color: #c60; color: #c60; }
+  .device .btn { background: #eee; border-color: #bbb; color: #555; }
+  .device .btn.nav { background: #fff4e6; border-color: #c60; color: #c60; }
+  .device .lcd { background: #eef; border-color: #bbb; color: #aaa; }
+  .device .pot { border-color: #bbb; color: #888; }
+  .device .label { color: #999; }
+  .device .keys { background: #eee; border-color: #ccc; color: #999; }
+  .ctl-table td { border-bottom-color: #eee; }
+  .ctl-table tr.view-row td { border-bottom-color: #ccc; }
+  .ctl-table .page-cell { color: #111; }
+  .ctl-table .knob-val { color: #333; }
+  .ctl-table .empty { color: #ccc; }
+  .ctl-table .btn-tags { color: #888; }
+  .ctl-table th { color: #888; border-bottom-color: #ccc; }
+  .pill { background: #fff4e6; border-color: #c60; color: #c60; }
+  .pill.hold { background: #fff8e6; border-color: #a50; color: #a50; }
+  .chev { color: #bbb; }
+  .hdr { border-bottom-color: #ccc; }
+  .hdr h1 { color: #111; }
+  .hdr .sub { color: #999; }
+  .ftr { color: #bbb; }
+  .tree-chev { color: #bbb; }
+  .tree-page .tp { color: #111; }
+  .tree-page .tp-knobs { color: #999; }
+  .tree-page-sep { color: #bbb; }
+  .tree-sel { color: #999; }
+  .p2-hdr { border-bottom-color: #ccc; }
+  .p2-hdr h2 { color: #111; }
+  .global-item { background: #f8f8f8; border-color: #ddd; }
+  .global-item .gi-name { color: #c60; }
+  .global-item .gi-desc { color: #888; }
+  .global-box h3 { color: #888; }
+}
+</style></head><body>
+<div class="hdr">
+  <h1>modd — controls</h1>
+  <span class="sub">fm-1 synthesizer · 2026-12-18 · modd_core_emu</span>
+</div>
+<div class="bands">
+  <div class="device"><div class="lcd" style="left:140px;top:40px;width:150px;height:150px;">240×240 lcd</div><div class="pot" style="left:16px;top:20px;">MASTER</div><div class="enc active" style="left:50px;top:100px;">SELECT</div><div class="enc active" style="left:20px;top:190px;">PRESETS</div><div class="enc active" style="left:76px;top:190px;">ALGO</div><div class="btn" style="left:16px;top:248px;width:52px;">OCT-</div><div class="btn" style="left:74px;top:248px;width:52px;">OCT+</div><div class="enc active" style="left:300px;top:30px;width:26px;height:26px;font-size:7px;">K1</div><div class="enc active" style="left:330px;top:30px;width:26px;height:26px;font-size:7px;">K2</div><div class="enc active" style="left:360px;top:30px;width:26px;height:26px;font-size:7px;">K3</div><div class="enc active" style="left:390px;top:30px;width:26px;height:26px;font-size:7px;">K4</div><div class="btn nav" style="left:300px;top:80px;width:18px;font-size:6px;">FX</div><div class="label" style="left:300px;top:101px;font-size:6px;color:#f90;">▸ fx</div><div class="btn nav" style="left:320px;top:80px;width:18px;font-size:6px;">SCL</div><div class="label" style="left:320px;top:101px;font-size:6px;color:#f90;">▸ scl</div><div class="btn nav" style="left:340px;top:80px;width:18px;font-size:6px;">ENV</div><div class="label" style="left:340px;top:101px;font-size:6px;color:#f90;">▸ env</div><div class="btn nav" style="left:360px;top:80px;width:18px;font-size:6px;">LFO</div><div class="label" style="left:360px;top:101px;font-size:6px;color:#f90;">▸ lfo</div><div class="btn nav" style="left:380px;top:80px;width:18px;font-size:6px;">EDIT</div><div class="label" style="left:380px;top:101px;font-size:6px;color:#f90;">▸ edit</div><div class="btn nav" style="left:400px;top:80px;width:18px;font-size:6px;">GLO</div><div class="label" style="left:400px;top:101px;font-size:6px;color:#f90;">▸ glo</div><div class="btn nav" style="left:300px;top:116px;width:18px;font-size:6px;">HOME</div><div class="label" style="left:300px;top:137px;font-size:6px;color:#f90;">▸ home hold ▸ settings</div><div class="btn nav" style="left:320px;top:116px;width:18px;font-size:6px;">SAVE</div><div class="label" style="left:320px;top:137px;font-size:6px;color:#f90;">▸ save</div><div class="btn nav" style="left:340px;top:116px;width:18px;font-size:6px;">ARP</div><div class="label" style="left:340px;top:137px;font-size:6px;color:#f90;">▸ arp</div><div class="btn nav" style="left:360px;top:116px;width:18px;font-size:6px;">SEQ</div><div class="label" style="left:360px;top:137px;font-size:6px;color:#f90;">▸ seq</div><div class="btn" style="left:380px;top:116px;width:18px;font-size:6px;">PLAY</div><div class="btn" style="left:400px;top:116px;width:18px;font-size:6px;">REC</div><div class="keys" style="left:16px;top:290px;width:390px;">27 keys</div></div>
+  <div class="ctl-table"><table><tr><th></th><th>page</th><th>sel</th><th>algo</th><th>k1</th><th>k2</th><th>k3</th><th>k4</th><th>buttons</th></tr><tr class="view-row"><td><span class="pill">HOME</span><span class="chev"> ▸</span></td><td class="page-cell">modd</td><td><span class="empty">·</span></td><td><span class="empty">·</span></td><td><span class="empty">·</span></td><td><span class="empty">·</span></td><td><span class="empty">·</span></td><td><span class="empty">·</span></td><td><span class="empty">·</span></td></tr><tr><td></td><td class="page-cell">Mixer</td><td class="knob-val">TRK</td><td><span class="empty">·</span></td><td class="knob-val">LVL1</td><td class="knob-val">LVL2</td><td class="knob-val">LVL3</td><td class="knob-val">LVL4</td><td><span class="empty">·</span></td></tr><tr class="view-row"><td><span class="pill">ENV</span><span class="chev"> ▸</span></td><td class="page-cell">Envelope</td><td><span class="empty">·</span></td><td><span class="empty">·</span></td><td class="knob-val">ATK</td><td class="knob-val">DEC</td><td class="knob-val">SUS</td><td class="knob-val">REL</td><td><span class="empty">·</span></td></tr><tr class="view-row"><td><span class="pill">LFO</span><span class="chev"> ▸</span></td><td class="page-cell">LFO</td><td><span class="empty">·</span></td><td><span class="empty">·</span></td><td class="knob-val">RATE</td><td class="knob-val">DEPTH</td><td class="knob-val">SHAPE</td><td class="knob-val">DELAY</td><td><span class="empty">·</span></td></tr><tr><td></td><td class="page-cell">Mod</td><td><span class="empty">·</span></td><td><span class="empty">·</span></td><td class="knob-val">SLOT</td><td class="knob-val">SRC</td><td class="knob-val">DST</td><td class="knob-val">AMT</td><td><span class="empty">·</span></td></tr><tr class="view-row"><td><span class="pill">FX</span><span class="chev"> ▸</span></td><td class="page-cell">Effects</td><td><span class="empty">·</span></td><td><span class="empty">·</span></td><td class="knob-val">DST</td><td class="knob-val">CHO</td><td class="knob-val">DLY</td><td class="knob-val">REV</td><td><span class="empty">·</span></td></tr><tr class="view-row"><td><span class="pill">SCL</span><span class="chev"> ▸</span></td><td class="page-cell">Scale</td><td><span class="empty">·</span></td><td><span class="empty">·</span></td><td class="knob-val">ROOT</td><td class="knob-val">SCALE</td><td class="knob-val">OCT</td><td class="knob-val">TRANS</td><td><span class="empty">·</span></td></tr><tr class="view-row"><td><span class="pill">EDIT</span><span class="chev"> ▸</span></td><td class="page-cell">Edit</td><td><span class="empty">·</span></td><td><span class="empty">·</span></td><td class="knob-val">E0</td><td class="knob-val">E1</td><td class="knob-val">E2</td><td class="knob-val">E3</td><td><span class="empty">·</span></td></tr><tr><td></td><td class="page-cell">Voice</td><td><span class="empty">·</span></td><td><span class="empty">·</span></td><td class="knob-val">VCE</td><td class="knob-val">HOLD</td><td class="knob-val">GLD</td><td class="knob-val">UNI</td><td><span class="empty">·</span></td></tr><tr class="view-row"><td><span class="pill hold">HOME</span><span class="chev"> hold ▸</span></td><td class="page-cell">Settings</td><td class="knob-val">TAB</td><td class="knob-val">ROW</td><td><span class="empty">·</span></td><td><span class="empty">·</span></td><td><span class="empty">·</span></td><td><span class="empty">·</span></td><td><span class="pill sm">OCTUP</span> <span class="pill sm">OCTDN</span></td></tr><tr><td></td><td class="page-cell">Brightness</td><td><span class="empty">·</span></td><td><span class="empty">·</span></td><td class="knob-val">BRT</td><td><span class="empty">·</span></td><td><span class="empty">·</span></td><td><span class="empty">·</span></td><td><span class="empty">·</span></td></tr><tr><td></td><td class="page-cell">Palette</td><td><span class="empty">·</span></td><td><span class="empty">·</span></td><td class="knob-val">PAL</td><td><span class="empty">·</span></td><td><span class="empty">·</span></td><td><span class="empty">·</span></td><td><span class="empty">·</span></td></tr><tr><td></td><td class="page-cell">Select mode</td><td><span class="empty">·</span></td><td><span class="empty">·</span></td><td class="knob-val">SEL</td><td><span class="empty">·</span></td><td><span class="empty">·</span></td><td><span class="empty">·</span></td><td><span class="empty">·</span></td></tr><tr><td></td><td class="page-cell">MIDI channel</td><td><span class="empty">·</span></td><td><span class="empty">·</span></td><td class="knob-val">CH</td><td><span class="empty">·</span></td><td><span class="empty">·</span></td><td><span class="empty">·</span></td><td><span class="empty">·</span></td></tr><tr><td></td><td class="page-cell">Transpose</td><td><span class="empty">·</span></td><td><span class="empty">·</span></td><td class="knob-val">TRN</td><td><span class="empty">·</span></td><td><span class="empty">·</span></td><td><span class="empty">·</span></td><td><span class="empty">·</span></td></tr><tr class="view-row"><td><span class="pill">ARP</span><span class="chev"> ▸</span></td><td class="page-cell">Arpeggiator</td><td><span class="empty">·</span></td><td><span class="empty">·</span></td><td class="knob-val">MODE</td><td class="knob-val">RATE</td><td class="knob-val">OCT</td><td class="knob-val">GATE</td><td><span class="empty">·</span></td></tr><tr class="view-row"><td><span class="pill">SEQ</span><span class="chev"> ▸</span></td><td class="page-cell">Sequencer</td><td><span class="empty">·</span></td><td><span class="empty">·</span></td><td><span class="empty">·</span></td><td><span class="empty">·</span></td><td><span class="empty">·</span></td><td><span class="empty">·</span></td><td><span class="empty">·</span></td></tr><tr><td></td><td class="page-cell">Step</td><td><span class="empty">·</span></td><td><span class="empty">·</span></td><td class="knob-val">LEN</td><td class="knob-val">DIV</td><td class="knob-val">SWING</td><td class="knob-val">GATE</td><td><span class="empty">·</span></td></tr><tr><td></td><td class="page-cell">Detail</td><td><span class="empty">·</span></td><td><span class="empty">·</span></td><td class="knob-val">STEP</td><td><span class="empty">·</span></td><td><span class="empty">·</span></td><td><span class="empty">·</span></td><td><span class="empty">·</span></td></tr><tr><td></td><td class="page-cell">User</td><td><span class="empty">·</span></td><td><span class="empty">·</span></td><td class="knob-val">SLOT</td><td class="knob-val">LOAD</td><td class="knob-val">ERASE</td><td class="knob-val">SAVE</td><td><span class="empty">·</span></td></tr><tr><td></td><td class="page-cell">Presets</td><td class="knob-val">PRESET</td><td><span class="empty">·</span></td><td class="knob-val">PRESET</td><td><span class="empty">·</span></td><td><span class="empty">·</span></td><td><span class="empty">·</span></td><td><span class="empty">·</span></td></tr><tr><td></td><td class="page-cell">Phrases</td><td><span class="empty">·</span></td><td><span class="empty">·</span></td><td class="knob-val">PAT</td><td class="knob-val">LOAD</td><td><span class="empty">·</span></td><td><span class="empty">·</span></td><td><span class="empty">·</span></td></tr><tr><td></td><td class="page-cell">Project</td><td><span class="empty">·</span></td><td><span class="empty">·</span></td><td class="knob-val">SLOT</td><td><span class="empty">·</span></td><td class="knob-val">LOAD</td><td class="knob-val">SAVE</td><td><span class="empty">·</span></td></tr><tr><td></td><td class="page-cell">Tools</td><td><span class="empty">·</span></td><td><span class="empty">·</span></td><td class="knob-val">CLRSEQ</td><td class="knob-val">INITSND</td><td><span class="empty">·</span></td><td><span class="empty">·</span></td><td><span class="empty">·</span></td></tr><tr class="view-row"><td><span class="empty">·</span></td><td class="page-cell">Weather</td><td><span class="empty">·</span></td><td><span class="empty">·</span></td><td><span class="empty">·</span></td><td><span class="empty">·</span></td><td><span class="empty">·</span></td><td><span class="empty">·</span></td><td><span class="pill sm">PLAY</span></td></tr><tr><td></td><td class="page-cell">Song Finder</td><td><span class="empty">·</span></td><td><span class="empty">·</span></td><td><span class="empty">·</span></td><td><span class="empty">·</span></td><td><span class="empty">·</span></td><td><span class="empty">·</span></td><td><span class="pill sm">PLAY</span></td></tr><tr><td></td><td class="page-cell">DEMO</td><td class="knob-val">SCREEN</td><td><span class="empty">·</span></td><td class="knob-val">K1</td><td class="knob-val">K2</td><td class="knob-val">K3</td><td class="knob-val">K4</td><td><span class="pill sm">OCTUP</span></td></tr><tr class="view-row"><td><span class="empty">·</span></td><td class="page-cell">Files</td><td class="knob-val">PAGE</td><td class="knob-val">LIST</td><td><span class="empty">·</span></td><td><span class="empty">·</span></td><td><span class="empty">·</span></td><td><span class="empty">·</span></td><td><span class="pill sm">OCTDN</span></td></tr><tr><td></td><td class="page-cell">Disk</td><td><span class="empty">·</span></td><td><span class="empty">·</span></td><td><span class="empty">·</span></td><td><span class="empty">·</span></td><td><span class="empty">·</span></td><td><span class="empty">·</span></td><td><span class="empty">·</span></td></tr><tr class="view-row"><td><span class="pill">GLO</span><span class="chev"> ▸</span></td><td class="page-cell">Song</td><td><span class="empty">·</span></td><td><span class="empty">·</span></td><td class="knob-val">BPM</td><td><span class="empty">·</span></td><td><span class="empty">·</span></td><td><span class="empty">·</span></td><td><span class="empty">·</span></td></tr><tr><td></td><td class="page-cell">About</td><td><span class="empty">·</span></td><td><span class="empty">·</span></td><td><span class="empty">·</span></td><td><span class="empty">·</span></td><td><span class="empty">·</span></td><td><span class="empty">·</span></td><td><span class="empty">·</span></td></tr><tr><td></td><td class="page-cell">Log</td><td><span class="empty">·</span></td><td class="knob-val">SCROLL</td><td><span class="empty">·</span></td><td><span class="empty">·</span></td><td><span class="empty">·</span></td><td><span class="empty">·</span></td><td><span class="empty">·</span></td></tr></table></div>
+</div>
+<div class="page-break">
+<div class="p2-hdr">
+  <h2>navigation · page hierarchy</h2>
+  <span class="sub">button ▸ view ▸ pages (select encoder cycles within a view)</span>
+</div>
+<div class="tree-cols">
+  <div class="tree-col"><div class="tree-row">
+  <div class="tree-btn"><span class="pill">FX</span></div>
+  <div class="tree-chev">▸</div>
+  <div class="tree-pages"><div class="tree-page"><span class="tp">Effects</span> <span class="tp-knobs">DST · CHO · DLY · REV</span></div></div>
+</div><div class="tree-row">
+  <div class="tree-btn"><span class="pill">SCL</span></div>
+  <div class="tree-chev">▸</div>
+  <div class="tree-pages"><div class="tree-page"><span class="tp">Scale</span> <span class="tp-knobs">ROOT · SCALE · OCT · TRANS</span></div></div>
+</div><div class="tree-row">
+  <div class="tree-btn"><span class="pill">ENV</span></div>
+  <div class="tree-chev">▸</div>
+  <div class="tree-pages"><div class="tree-page"><span class="tp">Envelope</span> <span class="tp-knobs">ATK · DEC · SUS · REL</span></div></div>
+</div><div class="tree-row">
+  <div class="tree-btn"><span class="pill">LFO</span></div>
+  <div class="tree-chev">▸</div>
+  <div class="tree-pages"><div class="tree-page"><span class="tp">LFO</span> <span class="tp-knobs">RATE · DEPTH · SHAPE · DELAY</span><span class="tree-page-sep"> · </span><span class="tp">Mod</span> <span class="tp-knobs">SLOT · SRC · DST · AMT</span></div><div class="tree-sel">⟳ select encoder cycles pages</div></div>
+</div><div class="tree-row">
+  <div class="tree-btn"><span class="pill">EDIT</span></div>
+  <div class="tree-chev">▸</div>
+  <div class="tree-pages"><div class="tree-page"><span class="tp">Edit</span> <span class="tp-knobs">E0 · E1 · E2 · E3</span><span class="tree-page-sep"> · </span><span class="tp">Voice</span> <span class="tp-knobs">VCE · HOLD · GLD · UNI</span></div><div class="tree-sel">⟳ select encoder cycles pages</div></div>
+</div><div class="tree-row">
+  <div class="tree-btn"><span class="pill">GLO</span></div>
+  <div class="tree-chev">▸</div>
+  <div class="tree-pages"><div class="tree-page"><span class="tp">Song</span> <span class="tp-knobs">BPM</span><span class="tree-page-sep"> · </span><span class="tp">About</span><span class="tree-page-sep"> · </span><span class="tp">Log</span></div><div class="tree-sel">⟳ select encoder cycles pages</div></div>
+</div></div>
+  <div class="tree-col"><div class="tree-row">
+  <div class="tree-btn"><span class="pill">HOME</span></div>
+  <div class="tree-chev">▸</div>
+  <div class="tree-pages"><div class="tree-page"><span class="tp">modd</span><span class="tree-page-sep"> · </span><span class="tp">Mixer</span> <span class="tp-knobs">LVL1 · LVL2 · LVL3 · LVL4</span></div><div class="tree-sel">⟳ select encoder cycles pages</div></div>
+</div><div class="tree-row">
+  <div class="tree-btn"><span class="pill">ARP</span></div>
+  <div class="tree-chev">▸</div>
+  <div class="tree-pages"><div class="tree-page"><span class="tp">Arpeggiator</span> <span class="tp-knobs">MODE · RATE · OCT · GATE</span></div></div>
+</div><div class="tree-row">
+  <div class="tree-btn"><span class="pill">SEQ</span></div>
+  <div class="tree-chev">▸</div>
+  <div class="tree-pages"><div class="tree-page"><span class="tp">Sequencer</span><span class="tree-page-sep"> · </span><span class="tp">Step</span> <span class="tp-knobs">LEN · DIV · SWING · GATE</span><span class="tree-page-sep"> · </span><span class="tp">Detail</span> <span class="tp-knobs">STEP</span><span class="tree-page-sep"> · </span><span class="tp">User</span> <span class="tp-knobs">SLOT · LOAD · ERASE · SAVE</span><span class="tree-page-sep"> · </span><span class="tp">Presets</span> <span class="tp-knobs">PRESET</span><span class="tree-page-sep"> · </span><span class="tp">Phrases</span> <span class="tp-knobs">PAT · LOAD</span><span class="tree-page-sep"> · </span><span class="tp">Project</span> <span class="tp-knobs">SLOT · LOAD · SAVE</span><span class="tree-page-sep"> · </span><span class="tp">Tools</span> <span class="tp-knobs">CLRSEQ · INITSND</span></div><div class="tree-sel">⟳ select encoder cycles pages</div></div>
+</div><div class="tree-row">
+  <div class="tree-btn"><span class="pill hold">HOME</span> <span style="font-size:9px;color:#c70;">hold</span></div>
+  <div class="tree-chev">▸</div>
+  <div class="tree-pages"><div class="tree-page"><span class="tp">Settings</span><span class="tree-page-sep"> · </span><span class="tp">Brightness</span> <span class="tp-knobs">BRT</span><span class="tree-page-sep"> · </span><span class="tp">Palette</span> <span class="tp-knobs">PAL</span><span class="tree-page-sep"> · </span><span class="tp">Select mode</span> <span class="tp-knobs">SEL</span><span class="tree-page-sep"> · </span><span class="tp">MIDI channel</span> <span class="tp-knobs">CH</span><span class="tree-page-sep"> · </span><span class="tp">Transpose</span> <span class="tp-knobs">TRN</span></div><div class="tree-sel">⟳ select encoder cycles pages</div></div>
+</div><div class="tree-row">
+  <div class="tree-btn"><span class="empty" style="font-size:11px;">·</span></div>
+  <div class="tree-chev">▸</div>
+  <div class="tree-pages"><div class="tree-page"><span class="tp">Weather</span><span class="tree-page-sep"> · </span><span class="tp">Song Finder</span><span class="tree-page-sep"> · </span><span class="tp">DEMO</span> <span class="tp-knobs">K1 · K2 · K3 · K4</span></div><div class="tree-sel">⟳ select encoder cycles pages</div></div>
+</div><div class="tree-row">
+  <div class="tree-btn"><span class="empty" style="font-size:11px;">·</span></div>
+  <div class="tree-chev">▸</div>
+  <div class="tree-pages"><div class="tree-page"><span class="tp">Files</span><span class="tree-page-sep"> · </span><span class="tp">Disk</span></div><div class="tree-sel">⟳ select encoder cycles pages</div></div>
+</div></div>
+</div>
+<div class="global-box">
+<h3>always active</h3>
+<div class="global-grid">
+  <div class="global-item">
+    <div class="gi-name">presets</div>
+    <div class="gi-desc">encoder · cycle presets in current engine</div>
+  </div>
+  <div class="global-item">
+    <div class="gi-name">master</div>
+    <div class="gi-desc">potentiometer · hardware volume</div>
+  </div>
+  <div class="global-item">
+    <div class="gi-name">oct- / oct+</div>
+    <div class="gi-desc">buttons · shift keyboard octave</div>
+  </div>
+  <div class="global-item">
+    <div class="gi-name">play</div>
+    <div class="gi-desc">button · play/stop sequencer</div>
+  </div>
+  <div class="global-item">
+    <div class="gi-name">rec</div>
+    <div class="gi-desc">button · arm/disarm recording</div>
+  </div>
+  <div class="global-item">
+    <div class="gi-name">select</div>
+    <div class="gi-desc">encoder · cycle pages within current view</div>
+  </div>
+  <div class="global-item">
+    <div class="gi-name">algo</div>
+    <div class="gi-desc">encoder · context-dependent (engine, track)</div>
+  </div>
+  <div class="global-item">
+    <div class="gi-name">keyboard</div>
+    <div class="gi-desc">27 keys · play notes, confirm/cancel in dialogs</div>
+  </div>
+</div></div>
+</div>
+<div class="ftr">generated from firmware source · do not edit</div>
+</body></html>
