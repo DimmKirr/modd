@@ -13,14 +13,14 @@ step 2, the loader reads the whole package and writes it. In both steps the
 device asks (SysEx read requests on the logical image) and we answer. Then
 the FM-1 restarts and the installed identity is checked.
 
-  fm1_install.py PACKAGE.fwsc [--port NAME] [--yes] [--force]
+  fm1_install.py PACKAGE.fwsc [--port NAME] [--yes] [--no-loader-check]
   fm1_install.py FM-1.fwsc            (the official V15 file: back to the stock firmware)
   fm1_install.py --info [--port NAME]
 
 If the FM-1 is still in update mode (an earlier install was cut off), the
 install finishes the write, but only with the package's own loader: modd's
 (ota-FM-1_900) or the official one (ota-FM-1_015) for the official V15.
-A package with --force never resumes. Needs mido with python-rtmidi.
+A package with --no-loader-check never resumes. Needs mido with python-rtmidi.
 
 Exit codes: 0 done, 1 cancelled or other error, 2 bad arguments or package,
 3 FM-1 not found, 4 connection lost or the device stopped, 5 timeout (no
@@ -384,7 +384,7 @@ def load_package(path, force):
     if LOADER_MARK not in raw and not official and not force:
         raise InstallError("badpkg", f"{path}: no modd update loader in this package; only modd's own "
                                      "packages and the unmodified official V15 (FM-1.fwsc) are installed "
-                                     "(--force overrides)")
+                                     "(--no-loader-check overrides)")
     loader = STOCK_LOADER if official else CORE_LOADER if LOADER_MARK in raw else None
     return product, logical_image(raw), loader
 
@@ -431,7 +431,7 @@ def run(a, backend, out, ask):
         mode = "update loader (update not finished)" if dev.id.loader else "running"
         print(f"{dev.id.text}  [{mode}]  port: {dev.name}", file=out)
         return 0
-    product, image, loader = load_package(a.package, a.force)
+    product, image, loader = load_package(a.package, a.no_loader_check)
     print(f"package: {product}  ({a.package})", file=out)
     dev = up.find()
     if not dev:
@@ -484,7 +484,7 @@ def main(argv=None, backend=None, out=sys.stdout, ask=ask_tty):
     ap.add_argument("--info", action="store_true", help="print the identity of the connected FM-1")
     ap.add_argument("--port", metavar="NAME", help="MIDI port to use (part of its name)")
     ap.add_argument("--yes", action="store_true", help="do not ask for confirmation")
-    ap.add_argument("--force", action="store_true", help="install a package without the modd loader marker")
+    ap.add_argument("--no-loader-check", action="store_true", help="install a package without the modd loader marker")
     a = ap.parse_args(argv)
     if bool(a.info) == bool(a.package):
         ap.error("give a PACKAGE.fwsc or --info")

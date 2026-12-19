@@ -265,7 +265,7 @@ tasks:
       - sh: test -f '{{.FIRMWARE}}'
         msg: '{{.FIRMWARE}} not found. Build it first: task vendor:build:felucca'
     cmds:
-      - uv run --quiet --group flash python tools/device/fm1_install.py '{{.FIRMWARE}}' --force --yes {{.CLI_ARGS}}
+      - uv run --quiet --group flash python tools/device/fm1_install.py '{{.FIRMWARE}}' --no-loader-check --yes {{.CLI_ARGS}}
 
   flash:melodee:
     desc: Flash upstream Melodee to FM-1 (run vendor:build:melodee first)
@@ -275,7 +275,7 @@ tasks:
       - sh: test -f '{{.FIRMWARE}}'
         msg: '{{.FIRMWARE}} not found. Build it first: task vendor:build:melodee'
     cmds:
-      - uv run --quiet --group flash python tools/device/fm1_install.py '{{.FIRMWARE}}' --force --yes {{.CLI_ARGS}}
+      - uv run --quiet --group flash python tools/device/fm1_install.py '{{.FIRMWARE}}' --no-loader-check --yes {{.CLI_ARGS}}
 
   flash:sloop:
     desc: Flash upstream SLOOP to FM-1 (run vendor:build:sloop first)
@@ -285,7 +285,7 @@ tasks:
       - sh: test -f '{{.FIRMWARE}}'
         msg: '{{.FIRMWARE}} not found. Build it first: task vendor:build:sloop'
     cmds:
-      - uv run --quiet --group flash python tools/device/fm1_install.py '{{.FIRMWARE}}' --force --yes {{.CLI_ARGS}}
+      - uv run --quiet --group flash python tools/device/fm1_install.py '{{.FIRMWARE}}' --no-loader-check --yes {{.CLI_ARGS}}
 
   flash:fmlab:
     desc: Flash upstream FM Lab to FM-1 (run vendor:build:fmlab first)
@@ -295,7 +295,7 @@ tasks:
       - sh: test -f '{{.FIRMWARE}}'
         msg: '{{.FIRMWARE}} not found. Build it first: task vendor:build:fmlab'
     cmds:
-      - uv run --quiet --group flash python tools/device/fm1_install.py '{{.FIRMWARE}}' --force --yes {{.CLI_ARGS}}
+      - uv run --quiet --group flash python tools/device/fm1_install.py '{{.FIRMWARE}}' --no-loader-check --yes {{.CLI_ARGS}}
 
   flash:optimist:
     desc: Flash upstream Optimist (BLE) to FM-1 (run vendor:build:optimist first)
@@ -305,7 +305,7 @@ tasks:
       - sh: test -f '{{.FIRMWARE}}'
         msg: '{{.FIRMWARE}} not found. Build it first: task vendor:build:optimist'
     cmds:
-      - uv run --quiet --group flash python tools/device/fm1_install.py '{{.FIRMWARE}}' --force --yes {{.CLI_ARGS}}
+      - uv run --quiet --group flash python tools/device/fm1_install.py '{{.FIRMWARE}}' --no-loader-check --yes {{.CLI_ARGS}}
 
   flash:skiff:
     desc: Flash upstream Skiff to FM-1 (run vendor:build:skiff first)
@@ -315,7 +315,7 @@ tasks:
       - sh: test -f '{{.FIRMWARE}}'
         msg: '{{.FIRMWARE}} not found. Build it first: task vendor:build:skiff'
     cmds:
-      - uv run --quiet --group flash python tools/device/fm1_install.py '{{.FIRMWARE}}' --force --yes {{.CLI_ARGS}}
+      - uv run --quiet --group flash python tools/device/fm1_install.py '{{.FIRMWARE}}' --no-loader-check --yes {{.CLI_ARGS}}
 
   flash:uboot:felucca:
     desc: Flash upstream Felucca via UBOOT mode

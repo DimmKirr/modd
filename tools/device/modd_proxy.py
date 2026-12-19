@@ -6,7 +6,11 @@ import io
 import json
 import os
 import struct
+import subprocess
 import sys
+import tempfile
+import threading
+import time
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
@@ -14,6 +18,8 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "."))
 from modd_client import ModdClient, SysExTransport, HttpTransport  # noqa: E402
 
 client = None
+_flash_lock = threading.Lock()
+_transport_args = {}
 
 
 class NotFound(Exception):
@@ -173,6 +179,77 @@ def route(path):
     raise NotFound(path)
 
 
+def do_flash(fwsc_data, force=False):
+    """Flash a .fwsc package via fm1_install.py.
+
+    Closes the proxy's MIDI transport so the installer can open the port,
+    then reopens it.  Returns (exit_code, output_text).
+    """
+    global client
+    if not _flash_lock.acquire(blocking=False):
+        return -1, "flash already in progress"
+
+    try:
+        with tempfile.NamedTemporaryFile(suffix=".fwsc", delete=False) as f:
+            f.write(fwsc_data)
+            pkg_path = f.name
+
+        # Release the MIDI port so the installer can claim it
+        old_transport = client.t
+        if hasattr(old_transport, "p"):
+            p = old_transport.p
+            if p.out:
+                p.out.close_port()
+            if p.inp:
+                p.inp.close_port()
+
+        try:
+            script = os.path.join(os.path.dirname(__file__), "fm1_install.py")
+            cmd = [sys.executable, script, pkg_path, "--yes"]
+            if force:
+                cmd.append("--no-loader-check")
+            midi_port = _transport_args.get("midi_port")
+            if midi_port:
+                cmd.extend(["--port", midi_port])
+
+            result = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
+            output = result.stdout + result.stderr
+            return result.returncode, output.strip()
+        finally:
+            os.unlink(pkg_path)
+            # Reopen the MIDI transport with retries (FM-1 reboots after flash)
+            midi_port = _transport_args.get("midi_port")
+            for attempt in range(15):
+                try:
+                    new_transport = SysExTransport(port=midi_port)
+                    client = ModdClient(new_transport)
+                    print(f"MIDI reconnected (attempt {attempt + 1})")
+                    break
+                except Exception as e:
+                    if attempt < 14:
+                        time.sleep(2)
+                    else:
+                        print(f"warning: could not reopen MIDI after flash: {e}")
+    finally:
+        _flash_lock.release()
+
+
+def _reconnect_transport():
+    """Try to reconnect the MIDI transport (e.g. after USB host mode switch)."""
+    global client
+    midi_port = _transport_args.get("midi_port")
+    for attempt in range(5):
+        try:
+            new_transport = SysExTransport(port=midi_port)
+            client = ModdClient(new_transport)
+            print(f"MIDI reconnected (attempt {attempt + 1})")
+            return True
+        except Exception:
+            if attempt < 4:
+                time.sleep(1)
+    return False
+
+
 class Handler(BaseHTTPRequestHandler):
     def send_json(self, code, obj):
         body = json.dumps(obj).encode()
@@ -202,10 +279,46 @@ class Handler(BaseHTTPRequestHandler):
         except NotFound:
             result, code = {"error": "not found"}, 404
         except SystemExit as e:
-            result, code = {"error": f"device timeout: {e}"}, 504
+            if _reconnect_transport():
+                try:
+                    result = route(self.path)
+                    if isinstance(result, tuple) and result[0] == "png":
+                        self.send_binary("image/png", result[1])
+                        return
+                    code = 200
+                except Exception:
+                    result, code = {"error": f"device timeout (reconnect ok, retry failed): {e}"}, 504
+            else:
+                result, code = {"error": f"device timeout: {e}"}, 504
         except Exception as e:
             result, code = {"error": f"device error: {e}"}, 502
         self.send_json(code, result)
+
+    def do_POST(self):
+        try:
+            parsed = urllib.parse.urlparse(self.path)
+            p = [x for x in parsed.path.split("/") if x]
+            qs = urllib.parse.parse_qs(parsed.query)
+
+            if p == ["api", "flash"]:
+                length = int(self.headers.get("Content-Length", 0))
+                if length == 0:
+                    self.send_json(400, {"error": "empty body; POST the .fwsc file contents"})
+                    return
+                body = self.rfile.read(length)
+                force = qs.get("force", ["0"])[0] in ("1", "true")
+                print(f"flash: received {len(body)} bytes, force={force}")
+                code, output = do_flash(body, force=force)
+                if code == -1:
+                    self.send_json(409, {"error": output})
+                elif code == 0:
+                    self.send_json(200, {"ok": True, "output": output})
+                else:
+                    self.send_json(502, {"ok": False, "exit_code": code, "output": output})
+            else:
+                self.send_json(404, {"error": "not found"})
+        except Exception as e:
+            self.send_json(500, {"error": str(e)})
 
     def log_message(self, fmt, *args):
         print(f"{self.address_string()} {fmt % args}")
@@ -226,6 +339,7 @@ def main():
     else:
         transport = SysExTransport(port=args.midi_port)
         label = "SysEx"
+        _transport_args["midi_port"] = args.midi_port
     client = ModdClient(transport)
     srv = HTTPServer(("127.0.0.1", args.port), Handler)
     print(f"modd proxy on http://127.0.0.1:{args.port} ({label})")
