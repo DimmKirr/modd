@@ -92,10 +92,17 @@ static void uac_set_volume(int32_t pot)
     uint8_t vbuf[2];
     vbuf[0] = (uint8_t)(vol & 0xFF);
     vbuf[1] = (uint8_t)((vol >> 8) & 0xFF);
+    modd_log_int("uac: vol set=", vol);
     uint16_t fu_windex = (uint16_t)((uac_fu_id << 8) | uac_ac_iface);
     uac_select();
+    /* Master channel (CN=0) */
     usb_control_msg(0x21, UAC_SET_CUR,
-                    (UAC_FU_VOLUME_CTL << 8), fu_windex, vbuf, 2);
+                    (UAC_FU_VOLUME_CTL << 8) | 0, fu_windex, vbuf, 2);
+    /* Per-channel volume: some DACs (Samsung AKG) need CN=1 and CN=2 */
+    usb_control_msg(0x21, UAC_SET_CUR,
+                    (UAC_FU_VOLUME_CTL << 8) | 1, fu_windex, vbuf, 2);
+    usb_control_msg(0x21, UAC_SET_CUR,
+                    (UAC_FU_VOLUME_CTL << 8) | 2, fu_windex, vbuf, 2);
 }
 
 static int uac_rate_supported(const uint8_t *fmt, uint32_t rate)
@@ -345,7 +352,7 @@ static int usb_audio_host_attach(void)
                 modd_log_int("uac: vol max=", uac_vol_max);
             }
             uac_vol_last_pot = -1;
-            uac_set_volume(master_iir);
+            uac_set_volume(1023);
         }
     }
 
@@ -541,6 +548,19 @@ static void usb_audio_host_poll(void)
             modd_log_int("uac: iso err ", (int32_t)uac_iso_errors);
         modd_log_int("uac: lag=", (int32_t)(uac_ring_wr - uac_ring_rd));
         modd_log_int("uac: feed_peak=", uac_feed_peak);
+        modd_log_int("uac: pot=", master_iir);
+        /* Log first two 24-bit stereo samples from ring (L0 R0 L1 R1) */
+        if (uac_feed_peak > 0) {
+            uint32_t dr = uac_ring_rd;
+            int32_t s0 = (int32_t)(int8_t)uac_ring[(dr+2) & (UAC_RING_SIZE-1)] << 16
+                       | (uint32_t)uac_ring[(dr+1) & (UAC_RING_SIZE-1)] << 8
+                       | (uint32_t)uac_ring[(dr+0) & (UAC_RING_SIZE-1)];
+            int32_t s1 = (int32_t)(int8_t)uac_ring[(dr+5) & (UAC_RING_SIZE-1)] << 16
+                       | (uint32_t)uac_ring[(dr+4) & (UAC_RING_SIZE-1)] << 8
+                       | (uint32_t)uac_ring[(dr+3) & (UAC_RING_SIZE-1)];
+            modd_log_int("uac: L0=", s0);
+            modd_log_int("uac: R0=", s1);
+        }
         uac_feed_peak = 0;
     }
 
