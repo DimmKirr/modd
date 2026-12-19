@@ -10,7 +10,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 EMU_ROOT = Path(os.environ.get('FM1_EMU_ROOT', '/Users/dmitry/dev/modd-fm/fm1-emu/.worktrees/master'))
-FM1_LIVE = Path(os.environ.get('FM1_LIVE', EMU_ROOT / 'target' / 'release' / 'fm1-live'))
+_emu_bin = Path(os.environ.get('FM1_EMU_BIN', Path.home() / '.fm1-emulator' / 'bin'))
+FM1_LIVE = Path(os.environ.get('FM1_LIVE', _emu_bin / 'fm1-live'))
 
 
 def open_toolchain():

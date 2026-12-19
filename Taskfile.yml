@@ -46,7 +46,7 @@ vars:
   OPEN_TOOLCHAIN_DIR: '{{env "OPEN_TOOLCHAIN" | default (printf "%s/.fm1-toolchain/open/%s" .HOME .OPEN_TOOLCHAIN_VERSION)}}'
   BUILD_DIR: 'build/modd_core{{.TC_SUFFIX}}'
   FM1_EMU_ROOT: '{{env "FM1_EMU_ROOT" | default "/Users/dmitry/dev/modd-fm/fm1-emu/.worktrees/master"}}'
-  FM1_EMU_BIN: '{{.FM1_EMU_ROOT}}/target/release'
+  FM1_EMU_BIN: '{{env "FM1_EMU_BIN" | default (printf "%s/.fm1-emulator/bin" .HOME)}}'
   FM1_WEB_DIR: '{{env "FM1_WEB_DIR" | default (printf "%s/_site" .FM1_EMU_ROOT)}}'
 
 tasks:
@@ -254,7 +254,7 @@ tasks:
           AUTO_APPROVE: '{{.AUTO_APPROVE | default "true"}}'
 
   flash:midi:
-    desc: Flash firmware to FM-1 over USB-MIDI SysEx (--api starts the SysEx HTTP proxy after)
+    desc: Flash firmware to FM-1 over USB-MIDI SysEx (--reset wipes settings, --api starts proxy after)
     silent: true
     deps:
       - task: build
@@ -264,7 +264,8 @@ tasks:
       DEBUG: '{{.DEBUG | default "true"}}'
       AUTO_APPROVE: '{{.AUTO_APPROVE | default "true"}}'
       START_API: '{{if contains "--api" .CLI_ARGS}}true{{else}}false{{end}}'
-      INSTALL_ARGS: '{{replace "--api" "" .CLI_ARGS | trim}}'
+      RESET_SETTINGS: '{{if contains "--reset" .CLI_ARGS}}true{{else}}false{{end}}'
+      INSTALL_ARGS: '{{replace "--api" "" (replace "--reset" "" .CLI_ARGS) | trim}}'
     preconditions:
       - sh: test -f {{.FIRMWARE}}
         msg: "{{.FIRMWARE}} not found."
@@ -275,7 +276,12 @@ tasks:
           test -f {{.BUILD_DIR}}/modd.version && echo "version: $(cat {{.BUILD_DIR}}/modd.version)" || true
       - task: build:size-check
         vars: { CLI_ARGS: '' }   # flash's -- args are fm1_install.py's
-      - uv run --quiet --group flash python tools/device/fm1_install.py {{.FIRMWARE}} --force {{if eq .AUTO_APPROVE "true"}}--yes {{end}}{{.INSTALL_ARGS}}
+      - uv run --quiet --group flash python tools/device/fm1_install.py {{.FIRMWARE}} --no-loader-check {{if eq .AUTO_APPROVE "true"}}--yes {{end}}{{.INSTALL_ARGS}}
+      - cmd: |
+          echo "Waiting for device to reboot..."
+          sleep 6
+          uv run --quiet --group flash python tools/device/fm1_settings_reset.py
+        if: '{{eq .RESET_SETTINGS "true"}}'
       - task: api
         vars: { CLI_ARGS: '' }
         if: '{{eq .START_API "true"}}'
@@ -577,11 +583,12 @@ tasks:
       - uv run --quiet kc2mm inject docs/COMPONENTS.md --kconf-dir kconf
 
   docs:themes:
-    desc: Regenerate all shell documentation (controls, diagrams, screenshots)
+    desc: Regenerate all shell documentation (controls, diagrams, screenshots, cheatsheet)
     cmds:
       - task: docs:themes:controls
       - task: docs:themes:ui:diagram
       - task: docs:themes:ui:screenshots
+      - task: docs:themes:cheatsheet
 
   docs:themes:controls:
     desc: Regenerate physical controls reference in docs/ui/README.md
@@ -605,6 +612,17 @@ tasks:
     desc: Capture per-page emulator screenshots for all themes
     cmds:
       - uv run --quiet python tools/codegen/gen_ui_screenshots.py --all {{.CLI_ARGS}}
+
+  docs:themes:cheatsheet:
+    desc: Generate controls cheatsheet (HTML + PDF) for the modd shell
+    sources:
+      - firmware/contracts/modd_controls.h
+      - firmware/src/ui/shells/modd/page_*.c
+      - firmware/src/ui/shells/modd/pages.c
+      - tools/codegen/gen_cheatsheet.py
+      - tools/codegen/gen_ui_map.py
+    cmds:
+      - uv run --quiet python tools/codegen/gen_cheatsheet.py {{.CLI_ARGS}}
 
   docs:check:
     desc: Verify generated docs match their sources (for CI)

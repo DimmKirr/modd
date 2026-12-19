@@ -294,6 +294,14 @@ defconfigs are implemented.
 
 ### Direct-API tests (fm1-live + HTTP)
 
+**Prerequisite: install fm1-live.** The API tests need the `fm1-live` emulator binary (provides `--forward` for port-forwarding the firmware's HTTP API to the host). Install it with:
+
+```
+task fm1-emulator:download:fm1-emu      # downloads fm1-live to ~/.fm1-emulator/bin/
+```
+
+This fetches a prebuilt binary from `DimmKirr/fm1-emu` releases (version pinned in `Taskfile.yml` via the remote `setup-fm1-emulator` Taskfile). Verify: `LD_LIBRARY_PATH=/opt/devcell/.nix-ld-libs ~/.fm1-emulator/bin/fm1-live --version`. The WASM emulator (for Playwright/Felucca shell screenshots) is a separate download: `task fm1-emulator:download:wasm` (requires `gh` CLI).
+
 ```
 task test:api                           # builds modd_core_emu, runs tests/**/api_*_test.py and tests/ui/shells/modd/api/
 ```
@@ -332,9 +340,9 @@ pinned in `.mise.toml` with `mise install`, syncs `uv.lock`, runs `task test:uni
 SDK and compiler with `dimmkirr/setup-fm1-toolchain@v1`, and builds the production `modd_core`
 firmware with `task build` (JieLi compiler, `build/modd_core/modd.fwsc`). Its `tests/results/` is kept
 as the `test-results` artifact, and for releases it packages the release bundle from that build.
-The `api` job runs `task test:api` and is off unless the repository variable `FM1_EMU_REF` names
-a ref of `DimmKirr/fm1-emu` that has the `fm1-live` port forward and NAT fix (not pushed or
-released yet). When it is on, the job builds `fm1-live` from that ref with cargo, starts Xvfb on
+The `api` job runs `task test:api`. Locally, `task fm1-emulator:download:fm1-emu` installs the
+emulator binary with `--forward` support. In CI the job is off unless the repository variable
+`FM1_EMU_REF` names a ref of `DimmKirr/fm1-emu`. When it is on, the job builds `fm1-live` from that ref with cargo, starts Xvfb on
 `:99` and runs the API suite. It never blocks the run (`continue-on-error`), does not run for
 release tags, keeps `tests/results/` as the `api-results` artifact, and on `main` push/manual
 runs publishes the screenshots to the `ci-screenshot` prerelease (it requests `contents: write`;

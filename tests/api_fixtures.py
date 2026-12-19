@@ -653,7 +653,7 @@ class ApiTestCase(unittest.TestCase):
     with RPC_HOST)."""
 
     DEFCONFIG = DEFAULT_DEFCONFIG
-    EMU_FLAGS = ('--usb', 'ethernet', '--net', 'internet')
+    EMU_FLAGS = ('--usb-mode', 'ethernet', '--net', 'internet')
     CDP = False             # True: also start fm1-live with --cdp <free port>, a host-side panel channel
                             # that works while the firmware is off the network (cls.cdp_port, CdpPanel)
 
