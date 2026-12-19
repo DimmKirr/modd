@@ -228,7 +228,7 @@ tasks:
         vars: { DEFCONFIG: modd_felucca_emu, OPEN: '{{env "USE_OPEN_TOOLCHAIN" | default "1"}}' }
 
   test:modd_felucca_emu:api:
-    desc: "Build modd_felucca_emu + run the modd shell API tests against the Felucca audio stack"
+    desc: "Build modd_felucca_emu + run the Felucca shell UI walkthrough and API tests"
     dotenv: ['.env.emu']
     env:
       USE_OPEN_TOOLCHAIN: '{{env "USE_OPEN_TOOLCHAIN" | default "1"}}'
@@ -240,7 +240,7 @@ tasks:
           DEFCONFIG: modd_felucca_emu
           OPEN: '{{env "USE_OPEN_TOOLCHAIN" | default "1"}}'
           TC_SUFFIX_OVERRIDE: '{{._EMU_SUFFIX}}'
-          TESTS: 'tests/ui/shells/modd/api/'
+          TESTS: 'tests/ui/shells/felucca/'
           CLI_ARGS: '{{.CLI_ARGS}}'
 
   test:modd_core_emu:api:wifi:

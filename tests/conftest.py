@@ -3,6 +3,7 @@
 """pytest hooks for every test: a per-test trace (tests/io_log.py), subprocess.run tracing,
 slow-test lines, the "test times" summary and tests/results/<stamp>/timings.tsv."""
 import fnmatch
+import os
 import subprocess
 import time
 from datetime import datetime, timezone
@@ -55,13 +56,21 @@ def _timings_tsv():
 
 
 def _run_name(config):
-    """The session's name in its results folder: the one test file it runs, else the tier, else "tests"."""
+    """The session's name in its results folder: the one test file it runs, else the tier, else "tests".
+
+    When MODD_API_DEFCONFIG is set (the ``_test:api`` Taskfile template always sets it),
+    the defconfig is prepended so results from different firmware builds never collide:
+    ``modd_felucca_emu-modd_felucca_ui_walkthrough_test`` vs ``modd_core_emu-modd_core_ui_walkthrough_test``.
+    """
     files = {Path(str(a).split('::', 1)[0]) for a in config.args}
     files = {f for f in files if f.suffix == '.py'}
     if len(files) == 1:
-        return files.pop().stem
-    tier = config.getoption('--tier')
-    return tier if tier in ('unit', 'api') else 'tests'
+        base = files.pop().stem
+    else:
+        tier = config.getoption('--tier')
+        base = tier if tier in ('unit', 'api') else 'tests'
+    dc = os.environ.get('MODD_API_DEFCONFIG')
+    return f'{dc}-{base}' if dc else base
 
 
 _SHOW_S = 0.5
